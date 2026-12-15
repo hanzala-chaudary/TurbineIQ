@@ -9,9 +9,15 @@ class Engine:
         self.data=load(); self.dev=self.data[self.data.year<=2014]; self.summary=json.loads((ROOT/'model_summary.json').read_text()); self.models={t:joblib.load(ROOT/'models'/f'{t}.joblib') for t in self.summary}; self.low=self.dev[F].min(); self.high=self.dev[F].max()
     def predict(self, frame):
         if frame.empty: raise ValueError('No input rows supplied.')
-        x=frame[F].apply(pd.to_numeric,errors='raise');
+        missing=[f for f in F if f not in frame.columns]
+        if missing: raise ValueError('Missing required input columns: '+', '.join(missing))
+        try: x=frame[F].apply(pd.to_numeric,errors='raise')
+        except (ValueError,TypeError): raise ValueError('All nine input columns must contain numeric values.') from None
         if not np.isfinite(x.to_numpy()).all(): raise ValueError('Inputs must be finite numbers.')
         if (x.AT<=-273.15).any() or (x.AP<=0).any(): raise ValueError('Invalid absolute temperature or pressure.')
+        if ((x.AH<0)|(x.AH>100)).any(): raise ValueError('Ambient relative humidity must be between 0 and 100%.')
+        if (x[['TIT','TAT']]<=-273.15).any().any(): raise ValueError('Gas temperatures must exceed absolute zero.')
+        if (x[['CDP','GTEP']]<=0).any().any(): raise ValueError('Compressor and exhaust pressures must be positive.')
         out=x.copy(); out['outside_training_range']=((x<self.low)|(x>self.high)).any(axis=1)
         with threadpool_limits(limits=2):
             for t,m in self.models.items(): out[t]=m.predict(features(x,self.summary[t]['engineered']))
