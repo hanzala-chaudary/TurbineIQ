@@ -9,23 +9,43 @@ st.set_page_config(page_title='TurbineIQ | Engineering analytics',page_icon='⚙
 @st.cache_resource
 def get_engine(version): return Engine()
 e=get_engine('qa3'); d=e.data
-st.markdown("""<style>
-.block-container{padding-top:2.2rem;max-width:1500px}
-[data-testid="stSidebar"]{background:#e8eff5}
-[data-testid="stMetric"]{background:#fff;border:1px solid #dbe5ed;border-top:3px solid #087f8c;border-radius:12px;padding:18px;box-shadow:0 3px 12px #142b4009}
-[data-testid="stSidebar"] [role="radiogroup"] label{padding:8px 12px;border-radius:8px;margin:2px 0}
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#cce4e8;font-weight:700}
-.tiq-brand{font-size:1.7rem;font-weight:800;color:#142b40;letter-spacing:-1px}
-.tiq-kicker{font-size:.72rem;letter-spacing:2px;color:#087f8c;font-weight:700}
-.tiq-hero{background:linear-gradient(115deg,#142b40,#175b68);color:white;padding:28px;border-radius:16px;margin:12px 0 22px}
-.tiq-hero h2{color:white;margin:0 0 8px;font-size:1.65rem}
-.tiq-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 20px}
-.tiq-node{flex:1;min-width:125px;background:white;border:1px solid #dbe5ed;border-radius:10px;padding:14px;color:#142b40}
-.tiq-node small{color:#526a7c}
+THEMES={
+'Graphite':('#171717','#262626','#F5F5F5','#FACC15','#A3A3A3'),
+'Arctic':('#F1F5F9','#FFFFFF','#142B40','#087F8C','#D97706'),
+'Midnight':('#0B1120','#172337','#E2E8F0','#22D3EE','#FB923C'),
+'Blueprint':('#102A43','#183D5D','#E0F2FE','#60A5FA','#FBBF24'),
+'Emerald':('#071E19','#12372C','#ECFDF5','#34D399','#FBBF24'),
+'Porcelain':('#F4F0E8','#FFFCF6','#302D28','#956B40','#52796F')}
+st.sidebar.markdown('## ◈ TurbineIQ')
+theme=st.sidebar.selectbox('Appearance',list(THEMES),key='appearance')
+bg,surface,ink,accent,secondary=THEMES[theme]
+wide=st.sidebar.toggle('Presentation layout')
+st.markdown(f"""<style>
+.stApp, [data-testid="stHeader"] {{background:{bg};color:{ink}}}
+[data-testid="stSidebar"],[data-testid="stMetric"],[data-testid="stExpander"] {{background:{surface};color:{ink}}}
+.stApp p,.stApp h1,.stApp h2,.stApp h3,.stApp label,[data-testid="stMetricValue"] {{color:{ink}}}
+.block-container {{padding-top:2.2rem;max-width:{'none' if wide else '1500px'}}}
+[data-testid="stMetric"] {{border:1px solid {secondary}55;border-top:3px solid {accent};border-radius:12px;padding:18px;animation:tiq-in .25s ease-out}}
+[data-testid="stSidebar"] [role="radiogroup"] label {{padding:8px;border-radius:8px}}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {{background:{accent}25}}
+.stButton button,.stDownloadButton button {{background:{surface};color:{ink};border:1px solid {secondary}}}
+.tiq-hero {{background:{surface};color:{ink};border-left:4px solid {accent};padding:28px;border-radius:12px;margin:12px 0 22px}}
+.tiq-flow {{display:flex;flex-wrap:wrap;gap:8px;align-items:center}}
+.tiq-node {{flex:1;min-width:125px;background:{surface};border:1px solid {secondary};border-radius:10px;padding:14px;color:{ink}}}
+@keyframes tiq-in {{from {{opacity:.7;transform:translateY(3px)}} to {{opacity:1;transform:translateY(0)}}}}
+@media(prefers-reduced-motion:reduce) {{* {{animation:none!important}}}}
 </style>""",unsafe_allow_html=True)
-st.sidebar.markdown('<div class="tiq-kicker">ENGINEERING INTELLIGENCE</div><div class="tiq-brand">◈ TurbineIQ</div>',unsafe_allow_html=True)
-page=st.sidebar.radio('Workspace',['Overview','Live Predictor','Data Explorer','Model Performance','Explainable AI','Sensitivity Lab','Scenario Analysis','Documentation'])
-st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary'); st.sidebar.caption('Build QA-4')
+import plotly.io as pio
+import plotly.graph_objects as go
+pio.templates['tiq']=go.layout.Template(layout=go.Layout(paper_bgcolor=surface,plot_bgcolor=surface,font=dict(color=ink),colorway=[accent,secondary,'#60A5FA','#34D399','#FB923C'],xaxis=dict(gridcolor=secondary),yaxis=dict(gridcolor=secondary)))
+# Plotly grid colors use rgba rather than eight-digit hex.
+pio.templates['tiq'].layout.xaxis.gridcolor=secondary
+pio.templates['tiq'].layout.yaxis.gridcolor=secondary
+px.defaults.template='tiq'
+pages=['Overview','Live Predictor','Data Explorer','Model Performance','Explainable AI','Sensitivity Lab','Scenario Analysis','Documentation']
+icons=['⌂','◉','▤','▥','◇','∿','⇄','≡']
+page=st.sidebar.radio('Workspace',pages,format_func=lambda p:icons[pages.index(p)]+'  '+p)
+st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary'); st.sidebar.caption('Design v2 preview')
 st.title(page)
 st.caption('TURBINEIQ  /  INDUSTRIAL EMISSIONS ANALYTICS  /  RESEARCH WORKSPACE')
 st.warning('Research prototype. NOx generalization is weak; predictions are not suitable for compliance or plant control.')
@@ -63,10 +83,10 @@ if page=='Overview':
     a,b,c=st.columns(3); a.metric('Observations',f'{len(d):,}'); b.metric('Process inputs',9); c.metric('Pollutants',2)
     st.subheader('Annual emissions trends')
     annual=d.groupby('year')[['CO','NOX']].mean().reset_index()
-    for col,t,color in zip(st.columns(2),['CO','NOX'],['#087f8c','#d97706']):
+    for col,t,color in zip(st.columns(2),['CO','NOX'],[accent,secondary]):
         fig=px.line(annual,x='year',y=t,markers=True,title=('Carbon monoxide' if t=='CO' else 'Nitrogen oxides'),labels={t:'Mean concentration (mg/m³)','year':'Year'},color_discrete_sequence=[color])
         fig.update_layout(height=300,margin=dict(l=10,r=10,t=45,b=10),xaxis=dict(dtick=1))
-        col.plotly_chart(fig,use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
+        col.plotly_chart(fig,use_container_width=True,theme=None,config={'modeBarButtonsToRemove':['toImage']})
         static,ax=plt.subplots(figsize=(6,3))
         ax.plot(annual.year,annual[t],marker='o',color=color); ax.set(xlabel='Year',ylabel='Mean concentration (mg/m³)',title=t); ax.set_xticks(annual.year); static.tight_layout()
         buf=io.BytesIO(); static.savefig(buf,format='png',dpi=160); plt.close(static)
@@ -103,9 +123,9 @@ elif page=='Data Explorer':
     if sub.empty:
         st.info('No observations for the selected chart years.')
     else:
-        st.plotly_chart(px.histogram(sub,x=f,color='year',nbins=50),use_container_width=True)
+        st.plotly_chart(px.histogram(sub,x=f,color='year',nbins=50),use_container_width=True,theme=None)
         st.dataframe(sub.describe())
-        st.plotly_chart(px.imshow(sub[F+['CO','NOX']].corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r'),use_container_width=True)
+        st.plotly_chart(px.imshow(sub[F+['CO','NOX']].corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r'),use_container_width=True,theme=None)
     st.subheader('Export historical data')
     st.caption('Downloads are fixed, independent of chart filters. Choose the exact year or year combination from the links below.')
     from itertools import combinations
@@ -120,8 +140,8 @@ elif page=='Data Explorer':
                 st.download_button(f'Download {label} · {len(export):,} rows',export.to_csv(index=False),name+'.csv','text/csv',key=name,on_click='ignore')
 elif page=='Model Performance':
     st.subheader('Stage 2: original 2014–2015 evaluation'); st.dataframe(pd.read_csv(ROOT/'stage2_results/metrics.csv'),hide_index=True)
-    st.subheader('Stage 3: retrospective rolling-origin evaluation'); st.caption('2015 was previously inspected; not a fresh independent holdout. Models trained through 2014.'); r=pd.read_csv(ROOT/'rolling_results.csv'); t=st.selectbox('Pollutant',['CO','NOX']); st.plotly_chart(px.line(r[r.target==t],x='year',y='RMSE',color='model',markers=True),use_container_width=True); st.dataframe(r[r.target==t],hide_index=True)
-    p=pd.read_csv(ROOT/f'{t}_2015_predictions.csv'); s=e.summary[t]; st.write('Selected:',s['model']); st.json(s['2015']); p['residual']=p[t]-p.predicted; fig=px.scatter(p,x=t,y='predicted',opacity=.25,render_mode='svg'); lo=min(p[t].min(),p.predicted.min()); hi=max(p[t].max(),p.predicted.max()); fig.add_shape(type='line',x0=lo,y0=lo,x1=hi,y1=hi); st.plotly_chart(fig,use_container_width=True); st.plotly_chart(px.scatter(p,x='predicted',y='residual',opacity=.25,render_mode='svg').add_hline(y=0),use_container_width=True); st.write('Positive residual means underprediction. CO bias is −0.959 mg/m³ and NOx bias is +8.079 mg/m³ in 2015 (prediction minus observation). NOx R² of 0.035 means little improvement over the evaluation-year mean benchmark. The shift in annual NOx concentration suggests regime change; fuel composition, combustor settings and maintenance are not recorded, so its cause cannot be identified.'); download(r,'rolling_metrics')
+    st.subheader('Stage 3: retrospective rolling-origin evaluation'); st.caption('2015 was previously inspected; not a fresh independent holdout. Models trained through 2014.'); r=pd.read_csv(ROOT/'rolling_results.csv'); t=st.selectbox('Pollutant',['CO','NOX']); st.plotly_chart(px.line(r[r.target==t],x='year',y='RMSE',color='model',markers=True),use_container_width=True,theme=None); st.dataframe(r[r.target==t],hide_index=True)
+    p=pd.read_csv(ROOT/f'{t}_2015_predictions.csv'); s=e.summary[t]; st.write('Selected:',s['model']); st.json(s['2015']); p['residual']=p[t]-p.predicted; fig=px.scatter(p,x=t,y='predicted',opacity=.25,render_mode='svg'); lo=min(p[t].min(),p.predicted.min()); hi=max(p[t].max(),p.predicted.max()); fig.add_shape(type='line',x0=lo,y0=lo,x1=hi,y1=hi); st.plotly_chart(fig,use_container_width=True,theme=None); st.plotly_chart(px.scatter(p,x='predicted',y='residual',opacity=.25,render_mode='svg').add_hline(y=0),use_container_width=True,theme=None); st.write('Positive residual means underprediction. CO bias is −0.959 mg/m³ and NOx bias is +8.079 mg/m³ in 2015 (prediction minus observation). NOx R² of 0.035 means little improvement over the evaluation-year mean benchmark. The shift in annual NOx concentration suggests regime change; fuel composition, combustor settings and maintenance are not recorded, so its cause cannot be identified.'); download(r,'rolling_metrics')
 elif page=='Explainable AI':
     t=st.selectbox('Pollutant',['CO','NOX']); st.caption('Stage 2 permutation importance, not the deployed Stage 3 model.'); imp=pd.read_csv(ROOT/f'stage2_results/{t}_importance.csv'); st.dataframe(imp); st.image(str(ROOT/f'stage2_results/{t}_diagnostics.png')); st.markdown('**Engineering interpretation.** CO is a product of incomplete oxidation; higher local temperature can accelerate CO burnout, but residence time, mixing and oxygen availability also matter. TIT and TAT are bulk gas temperatures, not flame temperatures. NOx formation is strongly temperature dependent through thermal nitrogen oxidation; ambient temperature can affect inlet density, compressor work and control schedules. AFDP reflects intake restriction, while CDP and TEY reflect compression and load. These are plausible mechanisms, not causal conclusions. Shuffling correlated inputs measures predictive dependence and may redistribute importance.')
 elif page=='Sensitivity Lab':
@@ -129,7 +149,7 @@ elif page=='Sensitivity Lab':
     try:
         p=checked_predict(sweep,'sweep')
         if p is not None:
-            for t in ['CO','NOX']: st.plotly_chart(px.line(p,x=f,y=t,labels={t:t+' (mg/m³)',f:LABELS[f]}),use_container_width=True)
+            for t in ['CO','NOX']: st.plotly_chart(px.line(p,x=f,y=t,labels={t:t+' (mg/m³)',f:LABELS[f]}),use_container_width=True,theme=None)
             st.markdown('**Interpretation:** Compare the slope and plateaus of each predicted curve. Tree models produce piecewise responses; a plateau does not establish physical insensitivity. CO burnout and thermal NOx formation can respond differently to temperature, but the model does not resolve local flame chemistry.'); st.caption('One-at-a-time model sensitivity; holding correlated inputs fixed can create infeasible operating combinations. Not a causal experiment.'); download(p,'sensitivity')
     except ValueError as err: st.error(str(err))
 elif page=='Scenario Analysis':
