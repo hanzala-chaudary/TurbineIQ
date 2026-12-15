@@ -6,11 +6,25 @@ st.set_page_config(page_title='TurbineIQ | Engineering analytics',page_icon='⚙
 @st.cache_resource
 def get_engine(): return Engine()
 e=get_engine(); d=e.data
-st.sidebar.title('TurbineIQ')
+st.markdown("""<style>
+.block-container{padding-top:2.2rem;max-width:1500px}
+[data-testid="stSidebar"]{background:#e8eff5}
+[data-testid="stMetric"]{background:#fff;border:1px solid #dbe5ed;border-top:3px solid #087f8c;border-radius:12px;padding:18px;box-shadow:0 3px 12px #142b4009}
+[data-testid="stSidebar"] [role="radiogroup"] label{padding:8px 12px;border-radius:8px;margin:2px 0}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#cce4e8;font-weight:700}
+.tiq-brand{font-size:1.7rem;font-weight:800;color:#142b40;letter-spacing:-1px}
+.tiq-kicker{font-size:.72rem;letter-spacing:2px;color:#087f8c;font-weight:700}
+.tiq-hero{background:linear-gradient(115deg,#142b40,#175b68);color:white;padding:28px;border-radius:16px;margin:12px 0 22px}
+.tiq-hero h2{color:white;margin:0 0 8px;font-size:1.65rem}
+.tiq-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 20px}
+.tiq-node{flex:1;min-width:125px;background:white;border:1px solid #dbe5ed;border-radius:10px;padding:14px;color:#142b40}
+.tiq-node small{color:#526a7c}
+</style>""",unsafe_allow_html=True)
+st.sidebar.markdown('<div class="tiq-kicker">ENGINEERING INTELLIGENCE</div><div class="tiq-brand">◈ TurbineIQ</div>',unsafe_allow_html=True)
 page=st.sidebar.radio('Workspace',['Overview','Live Predictor','Data Explorer','Model Performance','Explainable AI','Sensitivity Lab','Scenario Analysis','Documentation'])
-st.sidebar.caption('UET Lahore • Chemical Engineering')
-st.title('TurbineIQ | '+page)
-st.caption('TURBINEIQ / INDUSTRIAL EMISSIONS ANALYTICS')
+st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary')
+st.title(page)
+st.caption('TURBINEIQ  /  INDUSTRIAL EMISSIONS ANALYTICS  /  RESEARCH WORKSPACE')
 st.warning('Research prototype. NOx generalization is weak; predictions are not suitable for compliance or plant control.')
 def inputs(key):
     cols=st.columns(3); values={}
@@ -23,12 +37,21 @@ def display(p):
     if (p[['CO','NOX']]<0).any().any(): st.error('Negative prediction: physically invalid.')
 def download(df,key): st.download_button('Download CSV',df.to_csv(index=False),key+'.csv','text/csv',key=key)
 if page=='Overview':
-    st.markdown('### Predict and investigate combustion emissions\nTurbineIQ estimates exhaust CO and NOx from nine ambient and turbine measurements. The system boundary covers air intake, compression, combustion, expansion and exhaust; fuel composition and detailed combustor geometry are unavailable.')
+    st.markdown('<div class="tiq-hero"><div style="letter-spacing:2px;font-size:12px">GAS TURBINE / EMISSIONS INTELLIGENCE</div><h2>Predict. Investigate. Understand.</h2>Explore combustion emissions using nine measured operating variables and machine learning.</div>',unsafe_allow_html=True)
+    st.caption('System boundary: intake to exhaust. Fuel composition and detailed combustor geometry are unavailable.')
     a,b,c=st.columns(3); a.metric('Observations',f'{len(d):,}'); b.metric('Process inputs',9); c.metric('Pollutants',2)
-    st.plotly_chart(px.line(d.groupby('year')[['CO','NOX']].mean().reset_index(),x='year',y=['CO','NOX'],markers=True,labels={'value':'Mean concentration (mg/m³)'}),use_container_width=True)
+    st.subheader('Annual emissions trends')
+    annual=d.groupby('year')[['CO','NOX']].mean().reset_index()
+    for col,t,color in zip(st.columns(2),['CO','NOX'],['#087f8c','#d97706']):
+        fig=px.line(annual,x='year',y=t,markers=True,title=('Carbon monoxide' if t=='CO' else 'Nitrogen oxides'),labels={t:'Mean concentration (mg/m³)','year':'Year'},color_discrete_sequence=[color])
+        fig.update_layout(height=300,margin=dict(l=10,r=10,t=45,b=10),xaxis=dict(dtick=1))
+        col.plotly_chart(fig,use_container_width=True)
+    st.subheader('Gas turbine process boundary')
+    st.markdown('<div class="tiq-flow"><div class="tiq-node"><b>01 · Air intake</b><br><small>AT · AP · AH · AFDP</small></div>→<div class="tiq-node"><b>02 · Compression</b><br><small>CDP</small></div>→<div class="tiq-node"><b>03 · Combustion</b><br><small>TIT (turbine inlet)</small></div>→<div class="tiq-node"><b>04 · Expansion</b><br><small>TEY · TAT</small></div>→<div class="tiq-node"><b>05 · Exhaust</b><br><small>GTEP · CO · NOx</small></div></div>',unsafe_allow_html=True)
+    st.caption('Conceptual process schematic; measurement associations are illustrative, not exact sensor locations.')
     st.markdown('CO arises from incomplete oxidation; thermal NOx is sensitive to local flame temperature, oxygen and residence time. Turbine inlet temperature is not the same as flame temperature. Annual changes may reflect unmeasured operating changes.')
 elif page=='Live Predictor':
-    x=inputs('live');
+    st.subheader('Operating conditions'); st.caption('Enter the nine measured process variables. Predictions update as inputs change.'); x=inputs('live');
     try: p=e.predict(x); display(p); download(p,'single_prediction')
     except ValueError as err: st.error(str(err))
     st.subheader('Batch CSV prediction'); st.download_button('Download input template',e.dev[F].head(1).to_csv(index=False),'template.csv')
