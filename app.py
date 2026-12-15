@@ -25,7 +25,7 @@ st.markdown("""<style>
 </style>""",unsafe_allow_html=True)
 st.sidebar.markdown('<div class="tiq-kicker">ENGINEERING INTELLIGENCE</div><div class="tiq-brand">◈ TurbineIQ</div>',unsafe_allow_html=True)
 page=st.sidebar.radio('Workspace',['Overview','Live Predictor','Data Explorer','Model Performance','Explainable AI','Sensitivity Lab','Scenario Analysis','Documentation'])
-st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary'); st.sidebar.caption('Build QA-3')
+st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary'); st.sidebar.caption('Build QA-4')
 st.title(page)
 st.caption('TURBINEIQ  /  INDUSTRIAL EMISSIONS ANALYTICS  /  RESEARCH WORKSPACE')
 st.warning('Research prototype. NOx generalization is weak; predictions are not suitable for compliance or plant control.')
@@ -93,10 +93,31 @@ elif page=='Live Predictor':
             if p is not None: st.dataframe(p.head(100)); download(p,'batch_predictions')
         except (ValueError,KeyError) as err: st.error(str(err))
 elif page=='Data Explorer':
+    st.subheader('Explore historical measurements')
     with st.form('year_filter'):
-        years=st.multiselect('Years',sorted(d.year.unique()),default=sorted(d.year.unique()))
+        years=st.multiselect('Chart years',sorted(d.year.unique()),default=sorted(d.year.unique()))
         st.form_submit_button('Apply year filter')
-    sub=d[d.year.isin(years)]; st.caption(f'Applied filter: {", ".join(map(str,years)) or "No years"} · {len(sub):,} rows'); f=st.selectbox('Variable',F+['CO','NOX']); st.plotly_chart(px.histogram(sub,x=f,color='year',nbins=50),use_container_width=True); st.dataframe(sub.describe()); st.plotly_chart(px.imshow(sub[F+['CO','NOX']].corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r'),use_container_width=True); download(sub,'filtered_data_'+'_'.join(map(str,years)))
+    sub=d[d.year.isin(years)]
+    st.caption(f'Applied chart filter: {", ".join(map(str,years)) or "No years"} · {len(sub):,} rows')
+    f=st.selectbox('Variable',F+['CO','NOX'])
+    if sub.empty:
+        st.info('No observations for the selected chart years.')
+    else:
+        st.plotly_chart(px.histogram(sub,x=f,color='year',nbins=50),use_container_width=True)
+        st.dataframe(sub.describe())
+        st.plotly_chart(px.imshow(sub[F+['CO','NOX']].corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r'),use_container_width=True)
+    st.subheader('Export historical data')
+    st.caption('Downloads are fixed, independent of chart filters. Choose the exact year or year combination from the links below.')
+    from itertools import combinations
+    all_years=sorted(d.year.unique())
+    download(d,'historical_all_years')
+    for count in range(0,len(all_years)):
+        with st.expander('Individual years' if count==1 else ('Empty dataset (headers only)' if count==0 else f'{count}-year combinations')):
+            for combo in combinations(all_years,count):
+                label=', '.join(map(str,combo)) or 'No years'
+                name='historical_'+'_'.join(map(str,combo)) if combo else 'historical_empty'
+                export=d[d.year.isin(combo)]
+                st.download_button(f'Download {label} · {len(export):,} rows',export.to_csv(index=False),name+'.csv','text/csv',key=name,on_click='ignore')
 elif page=='Model Performance':
     st.subheader('Stage 2: original 2014–2015 evaluation'); st.dataframe(pd.read_csv(ROOT/'stage2_results/metrics.csv'),hide_index=True)
     st.subheader('Stage 3: retrospective rolling-origin evaluation'); st.caption('2015 was previously inspected; not a fresh independent holdout. Models trained through 2014.'); r=pd.read_csv(ROOT/'rolling_results.csv'); t=st.selectbox('Pollutant',['CO','NOX']); st.plotly_chart(px.line(r[r.target==t],x='year',y='RMSE',color='model',markers=True),use_container_width=True); st.dataframe(r[r.target==t],hide_index=True)
