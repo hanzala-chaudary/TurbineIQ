@@ -1,11 +1,14 @@
 import streamlit as st
+import hashlib
+import io
+import matplotlib.pyplot as plt
 import pandas as pd, numpy as np
 import plotly.express as px
 from engine import Engine,F,LABELS,ROOT
 st.set_page_config(page_title='TurbineIQ | Engineering analytics',page_icon='⚙️',layout='wide')
 @st.cache_resource
-def get_engine(): return Engine()
-e=get_engine(); d=e.data
+def get_engine(version): return Engine()
+e=get_engine('qa3'); d=e.data
 st.markdown("""<style>
 .block-container{padding-top:2.2rem;max-width:1500px}
 [data-testid="stSidebar"]{background:#e8eff5}
@@ -22,7 +25,7 @@ st.markdown("""<style>
 </style>""",unsafe_allow_html=True)
 st.sidebar.markdown('<div class="tiq-kicker">ENGINEERING INTELLIGENCE</div><div class="tiq-brand">◈ TurbineIQ</div>',unsafe_allow_html=True)
 page=st.sidebar.radio('Workspace',['Overview','Live Predictor','Data Explorer','Model Performance','Explainable AI','Sensitivity Lab','Scenario Analysis','Documentation'])
-st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary')
+st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary'); st.sidebar.caption('Build QA-3')
 st.title(page)
 st.caption('TURBINEIQ  /  INDUSTRIAL EMISSIONS ANALYTICS  /  RESEARCH WORKSPACE')
 st.warning('Research prototype. NOx generalization is weak; predictions are not suitable for compliance or plant control.')
@@ -39,11 +42,19 @@ def range_warning(p):
     if p.outside_training_range.any():
         st.warning(f'{int(p.outside_training_range.sum()):,} of {len(p):,} rows are outside the training range. These extrapolations are unreliable.')
 def checked_predict(x, key):
+    missing=[f for f in F if f not in x.columns]
+    if missing: raise ValueError('Missing required input columns: '+', '.join(missing))
+    try: x=x[F].apply(pd.to_numeric,errors='raise')
+    except (ValueError,TypeError): raise ValueError('All nine input columns must contain numeric values.') from None
+    if ((x.AH<0)|(x.AH>100)).any(): raise ValueError('Ambient relative humidity must be between 0 and 100%.')
+    if (x[['AT','TIT','TAT']]<=-273.15).any().any(): raise ValueError('Temperatures must exceed absolute zero.')
+    if (x[['AP','CDP','GTEP']]<=0).any().any(): raise ValueError('Pressures must be positive.')
     p=e.predict(x)
     if p.outside_training_range.any():
         range_warning(p)
-        if not st.checkbox('I acknowledge the extrapolation risk and wish to view research predictions',key='ack_'+key):
-            st.stop()
+        fingerprint=hashlib.sha256(pd.util.hash_pandas_object(x,index=False).values.tobytes()).hexdigest()
+        if not st.checkbox('I acknowledge the extrapolation risk and wish to view research predictions',key='ack_'+key+fingerprint):
+            return None
     return p
 def download(df,key): st.download_button('Download CSV',df.to_csv(index=False),key+'.csv','text/csv',key=key)
 if page=='Overview':
@@ -55,7 +66,11 @@ if page=='Overview':
     for col,t,color in zip(st.columns(2),['CO','NOX'],['#087f8c','#d97706']):
         fig=px.line(annual,x='year',y=t,markers=True,title=('Carbon monoxide' if t=='CO' else 'Nitrogen oxides'),labels={t:'Mean concentration (mg/m³)','year':'Year'},color_discrete_sequence=[color])
         fig.update_layout(height=300,margin=dict(l=10,r=10,t=45,b=10),xaxis=dict(dtick=1))
-        col.plotly_chart(fig,use_container_width=True)
+        col.plotly_chart(fig,use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
+        static,ax=plt.subplots(figsize=(6,3))
+        ax.plot(annual.year,annual[t],marker='o',color=color); ax.set(xlabel='Year',ylabel='Mean concentration (mg/m³)',title=t); ax.set_xticks(annual.year); static.tight_layout()
+        buf=io.BytesIO(); static.savefig(buf,format='png',dpi=160); plt.close(static)
+        col.download_button('Download '+t+' chart PNG',buf.getvalue(),t+'_annual.png','image/png')
     with st.expander('Export annual chart data'):
         download(annual,'annual_emissions')
     st.subheader('Gas turbine process boundary')
@@ -64,7 +79,9 @@ if page=='Overview':
     st.markdown('CO arises from incomplete oxidation; thermal NOx is sensitive to local flame temperature, oxygen and residence time. Turbine inlet temperature is not the same as flame temperature. Annual changes may reflect unmeasured operating changes.')
 elif page=='Live Predictor':
     st.subheader('Operating conditions'); st.caption('Enter the nine measured process variables. Predictions update as inputs change.'); x=inputs('live');
-    try: p=checked_predict(x,'live'); display(p); download(p,'single_prediction')
+    try:
+        p=checked_predict(x,'live')
+        if p is not None: display(p); download(p,'single_prediction')
     except ValueError as err: st.error(str(err))
     st.subheader('Batch CSV prediction'); st.download_button('Download input template',e.dev[F].head(1).to_csv(index=False),'template.csv')
     f=st.file_uploader('Upload CSV with all nine input columns',type='csv')
@@ -72,7 +89,8 @@ elif page=='Live Predictor':
         try:
             batch=pd.read_csv(f); 
             if len(batch)>50000: raise ValueError('Maximum 50,000 rows.')
-            p=checked_predict(batch,'batch'); st.dataframe(p.head(100)); download(p,'batch_predictions')
+            p=checked_predict(batch,'batch')
+            if p is not None: st.dataframe(p.head(100)); download(p,'batch_predictions')
         except (ValueError,KeyError) as err: st.error(str(err))
 elif page=='Data Explorer':
     with st.form('year_filter'):
@@ -82,21 +100,25 @@ elif page=='Data Explorer':
 elif page=='Model Performance':
     st.subheader('Stage 2: original 2014–2015 evaluation'); st.dataframe(pd.read_csv(ROOT/'stage2_results/metrics.csv'),hide_index=True)
     st.subheader('Stage 3: retrospective rolling-origin evaluation'); st.caption('2015 was previously inspected; not a fresh independent holdout. Models trained through 2014.'); r=pd.read_csv(ROOT/'rolling_results.csv'); t=st.selectbox('Pollutant',['CO','NOX']); st.plotly_chart(px.line(r[r.target==t],x='year',y='RMSE',color='model',markers=True),use_container_width=True); st.dataframe(r[r.target==t],hide_index=True)
-    p=pd.read_csv(ROOT/f'{t}_2015_predictions.csv'); s=e.summary[t]; st.write('Selected:',s['model']); st.json(s['2015']); p['residual']=p[t]-p.predicted; fig=px.scatter(p,x=t,y='predicted',opacity=.25,render_mode='svg'); lo=min(p[t].min(),p.predicted.min()); hi=max(p[t].max(),p.predicted.max()); fig.add_shape(type='line',x0=lo,y0=lo,x1=hi,y1=hi); st.plotly_chart(fig,use_container_width=True); st.plotly_chart(px.scatter(p,x='predicted',y='residual',opacity=.25).add_hline(y=0),use_container_width=True); st.write('Positive residual means underprediction. CO bias is −0.959 mg/m³ and NOx bias is +8.079 mg/m³ in 2015 (prediction minus observation). NOx R² of 0.035 means little improvement over the evaluation-year mean benchmark. The shift in annual NOx concentration suggests regime change; fuel composition, combustor settings and maintenance are not recorded, so its cause cannot be identified.'); download(r,'rolling_metrics')
+    p=pd.read_csv(ROOT/f'{t}_2015_predictions.csv'); s=e.summary[t]; st.write('Selected:',s['model']); st.json(s['2015']); p['residual']=p[t]-p.predicted; fig=px.scatter(p,x=t,y='predicted',opacity=.25,render_mode='svg'); lo=min(p[t].min(),p.predicted.min()); hi=max(p[t].max(),p.predicted.max()); fig.add_shape(type='line',x0=lo,y0=lo,x1=hi,y1=hi); st.plotly_chart(fig,use_container_width=True); st.plotly_chart(px.scatter(p,x='predicted',y='residual',opacity=.25,render_mode='svg').add_hline(y=0),use_container_width=True); st.write('Positive residual means underprediction. CO bias is −0.959 mg/m³ and NOx bias is +8.079 mg/m³ in 2015 (prediction minus observation). NOx R² of 0.035 means little improvement over the evaluation-year mean benchmark. The shift in annual NOx concentration suggests regime change; fuel composition, combustor settings and maintenance are not recorded, so its cause cannot be identified.'); download(r,'rolling_metrics')
 elif page=='Explainable AI':
     t=st.selectbox('Pollutant',['CO','NOX']); st.caption('Stage 2 permutation importance, not the deployed Stage 3 model.'); imp=pd.read_csv(ROOT/f'stage2_results/{t}_importance.csv'); st.dataframe(imp); st.image(str(ROOT/f'stage2_results/{t}_diagnostics.png')); st.markdown('**Engineering interpretation.** CO is a product of incomplete oxidation; higher local temperature can accelerate CO burnout, but residence time, mixing and oxygen availability also matter. TIT and TAT are bulk gas temperatures, not flame temperatures. NOx formation is strongly temperature dependent through thermal nitrogen oxidation; ambient temperature can affect inlet density, compressor work and control schedules. AFDP reflects intake restriction, while CDP and TEY reflect compression and load. These are plausible mechanisms, not causal conclusions. Shuffling correlated inputs measures predictive dependence and may redistribute importance.')
 elif page=='Sensitivity Lab':
     x=inputs('sens'); f=st.selectbox('Sweep variable',F,format_func=lambda v:LABELS[v]); grid=np.linspace(e.dev[f].quantile(.05),e.dev[f].quantile(.95),60); sweep=pd.concat([x]*len(grid),ignore_index=True); sweep[f]=grid
     try:
         p=checked_predict(sweep,'sweep')
-        for t in ['CO','NOX']: st.plotly_chart(px.line(p,x=f,y=t,labels={t:t+' (mg/m³)',f:LABELS[f]}),use_container_width=True)
-        st.markdown('**Interpretation:** Compare the slope and plateaus of each predicted curve. Tree models produce piecewise responses; a plateau does not establish physical insensitivity. CO burnout and thermal NOx formation can respond differently to temperature, but the model does not resolve local flame chemistry.'); st.caption('One-at-a-time model sensitivity; holding correlated inputs fixed can create infeasible operating combinations. Not a causal experiment.'); download(p,'sensitivity')
+        if p is not None:
+            for t in ['CO','NOX']: st.plotly_chart(px.line(p,x=f,y=t,labels={t:t+' (mg/m³)',f:LABELS[f]}),use_container_width=True)
+            st.markdown('**Interpretation:** Compare the slope and plateaus of each predicted curve. Tree models produce piecewise responses; a plateau does not establish physical insensitivity. CO burnout and thermal NOx formation can respond differently to temperature, but the model does not resolve local flame chemistry.'); st.caption('One-at-a-time model sensitivity; holding correlated inputs fixed can create infeasible operating combinations. Not a causal experiment.'); download(p,'sensitivity')
     except ValueError as err: st.error(str(err))
 elif page=='Scenario Analysis':
     st.subheader('Compare two operating conditions'); st.write('Scenario A'); a=inputs('a'); st.write('Scenario B'); b=inputs('b')
     try:
-        p=checked_predict(pd.concat([a,b],ignore_index=True),'scenarios'); p.insert(0,'scenario',['A','B']); st.dataframe(p); st.write('Change B minus A (mg/m³)',(p[['CO','NOX']].iloc[1]-p[['CO','NOX']].iloc[0]).to_dict()); download(p,'scenarios')
+        p=checked_predict(pd.concat([a,b],ignore_index=True),'scenarios')
+        if p is not None: p.insert(0,'scenario',['A','B']); st.dataframe(p); st.write('Change B minus A (mg/m³)',(p[['CO','NOX']].iloc[1]-p[['CO','NOX']].iloc[0]).to_dict()); download(p,'scenarios')
     except ValueError as err: st.error(str(err))
-    st.subheader('Historical operating scenario search'); load=st.slider('Minimum observed energy yield (MWh)',float(e.low.TEY),float(e.high.TEY),float(e.dev.TEY.quantile(.25))); weight=st.slider('Relative CO weight',0.,1.,.5); candidates=e.dev[e.dev.TEY>=load][F]; p=e.predict(candidates); p=p[(p.CO>=0)&(p.NOX>=0)]; p['score']=weight*p.CO/e.dev.CO.mean()+(1-weight)*p.NOX/e.dev.NOX.mean(); best=p.nsmallest(10,'score'); st.dataframe(best); download(best,'candidate_scenarios'); st.caption('Ranks historically observed input combinations using normalized predicted emissions; not a validated optimum or operating recommendation.')
+    st.subheader('Historical operating scenario search'); load=st.slider('Minimum observed energy yield (MWh)',float(e.low.TEY),float(e.high.TEY),float(e.dev.TEY.quantile(.25))); weight=st.slider('Relative CO weight',0.,1.,.5); candidates=e.dev[e.dev.TEY>=load][F]; valid=candidates.AH.between(0,100)&(candidates[['AT','TIT','TAT']]>-273.15).all(axis=1)&(candidates[['AP','CDP','GTEP']]>0).all(axis=1); st.caption(f'Excluded {int((~valid).sum()):,} historical rows failing physical input checks; original dataset and model metrics unchanged.'); candidates=candidates[valid]
+    if candidates.empty: st.info('No eligible historical operating conditions.'); st.stop()
+    p=e.predict(candidates); p=p[(p.CO>=0)&(p.NOX>=0)]; p['score']=weight*p.CO/e.dev.CO.mean()+(1-weight)*p.NOX/e.dev.NOX.mean(); best=p.nsmallest(10,'score'); st.dataframe(best); download(best,'candidate_scenarios'); st.caption('Ranks historically observed input combinations using normalized predicted emissions; not a validated optimum or operating recommendation.')
 else:
     st.markdown('### Methodology\nStage 2 uses 2011–2013 development and 2014–2015 testing. Stage 3 selects models by mean rolling validation RMSE over 2012–2014, then fits through 2014 and evaluates retrospectively on 2015. CO uses engineered boosting; NOx uses boosting. No causal or cross-plant validation is claimed.\n\n### Team\nKhizar Hayat — 2023-CH-207  \nHanzala Chaudary — 2023-CH-231\n\n### Reference\nUCI Gas Turbine CO and NOx Emission Data Set: https://doi.org/10.24432/C5WC95')
