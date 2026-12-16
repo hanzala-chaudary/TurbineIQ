@@ -25,7 +25,7 @@ st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
 st.sidebar.markdown('[Professional Edition — advanced tools](https://turbineiq.streamlit.app/)')
-st.sidebar.caption('Academic build A2')
+st.sidebar.caption('Academic build A3')
 def inputs(key):
     cols=st.columns(3); values={}
     for i,f in enumerate(F):
@@ -54,7 +54,7 @@ def checked_predict(x, key):
             return None
     return p
 def download(df,key):
-    st.download_button('Download '+key.replace('academic_','').replace('_',' ')+' CSV',df.to_csv(index=False),key+'.csv','text/csv',key=key,on_click='ignore')
+    st.download_button('Download '+key.replace('academic_','').replace('_',' ').replace('stage2','Stage 2').replace('NOX','NOx')+' CSV',df.to_csv(index=False),key+'.csv','text/csv',key=key,on_click='ignore')
 def png(x,y,title,xlabel,ylabel,key,scatter=False,reference=None):
     fig,ax=plt.subplots(figsize=(7,4))
     if scatter: ax.scatter(x,y,s=5,alpha=.25)
@@ -184,7 +184,7 @@ else:
         st.dataframe(rolling,hide_index=True)
         download(rolling,'academic_rolling_results')
         st.caption('Stage 2 permutation importance, not deployed Stage 3 importance.')
-        importance=pd.read_csv(ROOT/f'stage2_results/{t}_importance.csv')
+        importance=pd.read_csv(ROOT/f'stage2_results/{t}_importance.csv').rename(columns={'Unnamed: 0':'Input variable'})
         st.dataframe(importance)
         download(importance,'academic_'+t+'_importance')
         st.image(str(ROOT/f'stage2_results/{t}_diagnostics.png'))
