@@ -27,7 +27,9 @@ st.markdown("""<style>
 .stApp [data-testid="stAlert"] p{color:#e5edf5!important}
 .stApp button[aria-label^="Help for"]{background:transparent;border:none;color:#bccbdd}
 .stApp [data-testid="stExpander"] details{background:#192331;border-color:#42536a;color:#e5edf5}
-.stApp [data-testid="stExpander"] summary,.stApp [data-testid="stExpander"] summary *{color:#e5edf5}
+.stApp [data-testid="stExpander"] summary{background:#192331!important;color:#e5edf5!important}
+.stApp [data-testid="stExpander"] summary:hover,.stApp [data-testid="stExpander"] summary:focus-visible{background:#253448!important}
+.stApp [data-testid="stExpander"] summary *{color:#e5edf5!important}
 .stApp [data-testid="stTable"] th,.stApp [data-testid="stTable"] td{background:#192331;color:#e5edf5;border-color:#42536a}
 .matrix-scroll{width:100%;overflow-x:auto;border:1px solid #42536a;border-radius:8px}
 .matrix-scroll table{border-collapse:collapse;min-width:650px;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
@@ -56,7 +58,7 @@ st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
 st.sidebar.markdown('[Professional Edition — advanced tools](https://turbineiq.streamlit.app/)')
-st.sidebar.caption('Academic build A7.2')
+st.sidebar.caption('Academic build A7.3')
  
 # Reproduced offline from the existing Stage 3 artifacts using the original
 # algorithm: all 2015 records, seed 42, five independently shuffled repeats
