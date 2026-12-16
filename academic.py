@@ -25,7 +25,7 @@ st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
 st.sidebar.markdown('[Professional Edition — advanced tools](https://turbineiq.streamlit.app/)')
-st.sidebar.caption('Academic build A3')
+st.sidebar.caption('Academic build A4')
 def inputs(key):
     cols=st.columns(3); values={}
     for i,f in enumerate(F):
@@ -56,6 +56,8 @@ def checked_predict(x, key):
 def download(df,key):
     st.download_button('Download '+key.replace('academic_','').replace('_',' ').replace('stage2','Stage 2').replace('NOX','NOx')+' CSV',df.to_csv(index=False),key+'.csv','text/csv',key=key,on_click='ignore')
 def png(x,y,title,xlabel,ylabel,key,scatter=False,reference=None):
+    title=title.replace('NOX','NOx')
+    xlabel=xlabel.replace('NOX','NOx'); ylabel=ylabel.replace('NOX','NOx')
     fig,ax=plt.subplots(figsize=(7,4))
     if scatter: ax.scatter(x,y,s=5,alpha=.25)
     else: ax.plot(x,y,marker='o')
@@ -117,7 +119,7 @@ elif page=='Predict Emissions':
             p=checked_predict(sweep,'academic_sweep')
             if p is not None:
                 for t in ['CO','NOX']:
-                    st.plotly_chart(px.line(p,x=f,y=t,labels={f:LABELS[f],t:t+' (mg/m³)'},title=t+' sensitivity'),use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
+                    st.plotly_chart(px.line(p,x=f,y=t,labels={f:LABELS[f],t:t.replace('NOX','NOx')+' (mg/m³)'},title=t.replace('NOX','NOx')+' sensitivity'),use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
                     png(p[f],p[t],t+' sensitivity',LABELS[f],t+' (mg/m³)','sensitivity_'+t)
                 st.write('These curves show how the model responds while other inputs are fixed. Flat sections can reflect tree-model behavior; they do not prove physical insensitivity. The combinations may not be physically feasible.')
         except ValueError as err: st.error(str(err))
@@ -165,18 +167,18 @@ else:
     st.write('CO shows moderate predictive skill. NOx provides little improvement over the 2015 mean benchmark. Neither result establishes cross-plant validity.')
     t=st.selectbox('Choose pollutant for charts',['CO','NOX'])
     annual=d.groupby('year')[t].mean().reset_index()
-    st.plotly_chart(px.line(annual,x='year',y=t,markers=True,labels={t:'Mean concentration (mg/m³)','year':'Year'},title=t+' annual measured emissions').update_xaxes(dtick=1),use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
+    st.plotly_chart(px.line(annual,x='year',y=t,markers=True,labels={t:'Mean concentration (mg/m³)','year':'Year'},title=t.replace('NOX','NOx')+' annual measured emissions').update_xaxes(dtick=1),use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
     png(annual.year,annual[t],t+' annual measured emissions','Year','Mean concentration (mg/m³)','annual_'+t)
     st.write('The graph compares annual measured concentrations. Changes in operating regimes can reduce model accuracy; the cause of the NOx shift cannot be identified from these measurements alone.')
     p=pd.read_csv(ROOT/f'{t}_2015_predictions.csv')
     p['residual']=p[t]-p.predicted
     lo=min(p[t].min(),p.predicted.min()); hi=max(p[t].max(),p.predicted.max())
-    fig=px.scatter(p,x=t,y='predicted',render_mode='svg',opacity=.25,labels={t:'Measured (mg/m³)','predicted':'Predicted (mg/m³)'},title=t+' measured versus predicted')
+    fig=px.scatter(p,x=t,y='predicted',render_mode='svg',opacity=.25,labels={t:'Measured (mg/m³)','predicted':'Predicted (mg/m³)'},title=t.replace('NOX','NOx')+' measured versus predicted')
     fig.add_shape(type='line',x0=lo,y0=lo,x1=hi,y1=hi)
     st.plotly_chart(fig,use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
     png(p[t],p.predicted,t+' measured versus predicted','Measured (mg/m³)','Predicted (mg/m³)','parity_'+t,True,'diagonal')
     st.write('Points near the diagonal indicate accurate predictions; scatter away from it indicates error. The NOx model has especially limited predictive skill.')
-    st.plotly_chart(px.scatter(p,x='predicted',y='residual',render_mode='svg',opacity=.25,title=t+' prediction errors',labels={'predicted':'Predicted (mg/m³)','residual':'Residual (mg/m³)'}).add_hline(y=0),use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
+    st.plotly_chart(px.scatter(p,x='predicted',y='residual',render_mode='svg',opacity=.25,title=t.replace('NOX','NOx')+' prediction errors',labels={'predicted':'Predicted (mg/m³)','residual':'Residual (mg/m³)'}).add_hline(y=0),use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
     png(p.predicted,p.residual,t+' prediction errors','Predicted (mg/m³)','Residual (mg/m³)','residual_'+t,True,'zero')
     st.write('Residual = measured minus predicted. Ideally errors cluster around zero. In 2015 CO underpredicts by 0.959 mg/m³ on average; NOx overpredicts by 8.079 mg/m³.')
     with st.expander('Detailed rolling results and feature importance'):
