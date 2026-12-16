@@ -13,13 +13,16 @@ py -3.13 -m venv .venv
 Open the local URL printed in the terminal. No retraining is required.
 
 ## Public deployment
-Create a GitHub repository and upload the extracted files (not the ZIP, not .venv). At https://share.streamlit.io/ create an app from that repository, select app.py, and select Python 3.13 in advanced settings if available. Deploy and copy the public URL. Verify it in a private browser window. Hosting is not yet performed.
+Create a GitHub repository and upload the extracted files (not the ZIP, not .venv). At https://share.streamlit.io/ create an app from that repository, select app.py, and select Python 3.13 in advanced settings if available. Deploy and copy the public URL. Verify it in a private browser window. Hosted editions: https://turbineiq-academic.streamlit.app/ and https://turbineiq.streamlit.app/.
 
 ## Files
 app.py: dashboard; engine.py: validation and inference; improve.py: rolling model experiments; models/: fitted Stage 3 models; stage2_results/: original evaluation; rolling_results.csv: retrospective results; dataset.zip: original UCI dataset. Run improve.py only if retraining is needed. Do not run train.py in this folder: the original Stage 2 pipeline is distributed separately.
 
 ## Scientific limitations
-The 2015 evaluation is retrospective, not an untouched holdout. NOx model R2 is 0.0352. CO model R2 is 0.4367. Range checks do not guarantee joint physical feasibility. Historical scenario ranking is not a plant operating recommendation. Feature importance shown is from Stage 2. Source: https://doi.org/10.24432/C5WC95.
+The 2015 evaluation is retrospective, not an untouched holdout. Original NOx R² was 0.0352 and CO R² was 0.4367. Upgraded NOx R² is 0.3119 (RMSE 9.2341 mg/m³) and CO R² is 0.4494 (RMSE 1.6583 mg/m³). Range checks do not guarantee joint physical feasibility. Historical scenario ranking is not a plant operating recommendation. Feature importance shown is from Stage 2. Source: https://doi.org/10.24432/C5WC95.
 
 ## Verification
 Backend inference and syntax checked in Python 3.13.5. Streamlit could not be installed in the build environment because network access failed; UI execution and public deployment must be verified locally.
+
+## Accuracy upgrade
+59 model configurations per pollutant, evaluated on 2012–2014 annual rolling folds. CO uses a 50:50 boosting ensemble, NOx physics-informed boosting fitted on 2014 only. 2015 was already inspected and is not a fresh holdout. Reproduce using `python accuracy_upgrade.py`, `python ensemble_upgrade.py`, `python select_upgrade.py`, then `python compute_upgrade_diagnostics.py`. Original models are preserved in models/. New joblib bundles, aggregate validation results and diagnostics are included. Row-level upgraded diagnostic predictions are generated locally by the research pipeline, not committed. Historical 90th-percentile absolute errors are descriptions, not prospective prediction intervals. No new dataset is used.

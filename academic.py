@@ -1,5 +1,6 @@
 import streamlit as st
 import hashlib
+import json
 import io
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -65,35 +66,34 @@ st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
 st.sidebar.markdown('[Professional Edition — advanced tools](https://turbineiq.streamlit.app/)')
-st.sidebar.caption('Academic build A7.4')
+st.sidebar.caption('Academic build A8.0')
  
-# Reproduced offline from the existing Stage 3 artifacts using the original
-# algorithm: all 2015 records, seed 42, five independently shuffled repeats
-# per raw feature, recomputing engineered features for every evaluation.
-# No inference or fitting is performed when rendering Home.
-IMPORTANCE_CSV = {'CO': 'Input variable,RMSE increase (mg/m³),Repeat SD (mg/m³)\nAT,0.054459855862596517,0.0042186463631151624\nAP,-0.011134957219062613,0.0028977582742202392\nAH,0.020712375799425996,0.002148196343899345\nAFDP,0.01795513751869917,0.004115782456395649\nGTEP,0.04294908093624268,0.006064353663562017\nTIT,1.2417377747026972,0.0687219482158538\nTAT,1.1041511215404094,0.047391511989152035\nTEY,0.5716336240866767,0.010471711048932308\nCDP,-0.08329772117036952,0.0021225363021348115\n', 'NOX': 'Input variable,RMSE increase (mg/m³),Repeat SD (mg/m³)\nAT,4.624752456942057,0.11479010311534055\nAP,0.3255606399026455,0.013117678427213234\nAH,0.27313184535926316,0.02476405735830024\nAFDP,0.1680379359457568,0.029213198268075103\nGTEP,2.894195883053689,0.13259188414793266\nTIT,2.131839267060496,0.06290017557025959\nTAT,2.5929642005316116,0.02345496357442207\nTEY,-0.14680690762868878,0.00822109224013005\nCDP,0.36586535089740907,0.005220593300662009\n'}
-IMPORTANCE_BASELINE={'CO':1.677253092541918,'NOX':10.934061684484393}
-IMPORTANCE_ARTIFACTS={
-    'dataset.zip':'d8213a1f39222dddf53eeb9201d12c20cce672ae',
-    'models/CO.joblib':'4413853c9a46369ca3da95a24f2a4c07ac79b76a',
-    'models/NOX.joblib':'61e7c1afe44b219ba9dd5f4421342bc70f0dc73d',
-    'improve.py':'48e145f082ba525aa18324e7a3c7346c4cedb87e',
-}
+# Accuracy research data are calculated offline; no runtime retraining.
+@st.cache_data(show_spinner=False)
+def upgrade_report():
+    return json.loads((ROOT/'accuracy_report.json').read_text())
 @st.cache_data(show_spinner=False)
 def importance_artifacts_match():
-    for name,expected in IMPORTANCE_ARTIFACTS.items():
-        payload=(ROOT/name).read_bytes()
-        if hashlib.sha1(f'blob {len(payload)}\0'.encode()+payload).hexdigest()!=expected:
-            return False
-    return True
-
+    return all(hashlib.sha256((ROOT/'models'/f'{t}_upgrade.joblib').read_bytes()).hexdigest()==r['model_sha256'] for t,r in upgrade_report().items())
 @st.cache_data(show_spinner=False)
 def deployed_importance(t):
-    if not importance_artifacts_match():
-        return None,None
-    imp=pd.read_csv(io.StringIO(IMPORTANCE_CSV[t]),float_precision='round_trip')
+    if not importance_artifacts_match(): return None,None
+    r=upgrade_report()[t]
+    imp=pd.DataFrame(r['importance']).rename(columns={'variable':'Input variable','rmse_increase':'RMSE increase (mg/m³)','repeat_sd':'Repeat SD (mg/m³)'})
     imp.insert(1,'Measurement',imp['Input variable'].map(LABELS))
-    return imp.sort_values('RMSE increase (mg/m³)',ascending=False),IMPORTANCE_BASELINE[t]
+    return imp.sort_values('RMSE increase (mg/m³)',ascending=False),r['candidate_2015']['RMSE']
+def model_comparison():
+    rows=[]
+    for t,r in upgrade_report().items():
+        for edition,m,v in [('Original',r['baseline']['2015'],r['baseline']['validation_RMSE']),('Upgraded',r['candidate_2015'],r['validation_RMSE'])]:
+            rows.append({'Pollutant':t.replace('NOX','NOx'),'Model':edition,'Validation RMSE':v,'2015 RMSE':m['RMSE'],'2015 R²':m['R2'],'2015 MAE':m['MAE'],'2015 bias':m['bias']})
+    st.dataframe(pd.DataFrame(rows).round(3),hide_index=True)
+    st.caption('RMSE, MAE and bias in mg/m³. Validation: mean of 2012–2014 next-year folds. 2015 is retrospective, not a fresh holdout.')
+    st.write('59 configurations per pollutant were compared. CO uses an equal-weight boosting ensemble trained through 2014; NOx uses physics-informed boosting trained on 2014 only. No 2015 values were used to fit either model.')
+    with st.expander('All model validation experiments'):
+        table=pd.read_csv(ROOT/'accuracy_candidates.csv')
+        st.dataframe(table,hide_index=True)
+        download(table,'academic_accuracy_candidates')
 
 def correlation_matrix(corr):
     # HTML table has no Plotly or WebGL dependency and remains scrollable on phones.
@@ -175,11 +175,11 @@ def inputs(key):
     return pd.DataFrame([values])
 def display(p):
     a,b=st.columns(2); a.metric('Predicted CO',f'{p.CO.iloc[0]:.3f} mg/m³'); b.metric('Predicted NOx',f'{p.NOX.iloc[0]:.3f} mg/m³')
-    if p.outside_training_range.any(): st.error('At least one input is outside the observed training range.')
+    if p.outside_training_range.any(): st.error('At least one input is outside at least one deployed model’s observed training range.')
     if (p[['CO','NOX']]<0).any().any(): st.error('Negative prediction: physically invalid.')
 def range_warning(p):
     if p.outside_training_range.any():
-        st.warning(f'{int(p.outside_training_range.sum()):,} of {len(p):,} rows are outside the training range. These extrapolations are unreliable.')
+        st.warning(f'{int(p.outside_training_range.sum()):,} of {len(p):,} rows are outside at least one model’s training range. These extrapolations are unreliable.')
 def checked_predict(x, key):
     missing=[f for f in F if f not in x.columns]
     if missing: raise ValueError('Missing required input columns: '+', '.join(missing))
@@ -273,23 +273,25 @@ if page=='Home':
     st.caption('RMSE and MAE measure prediction error in mg/m³; smaller is better. R² measures improvement over the evaluation mean benchmark; negative values indicate worse performance.')
     st.write('CO test RMSE improved from 1.921 to 1.577 mg/m³. NOx selected boosting performed worse than the linear baseline on the independent test, showing weak transfer to later years.')
     st.subheader('4. Results and diagnostics')
-    st.write('Stage 3 compared four model configurations by repeatedly training on earlier years and checking predictions on the following year, selected by average 2012–2014 validation error (RMSE) and fitted through 2014. The 2015 evaluation is retrospective because that year was previously inspected.')
-    a,b=st.columns(2); a.metric('CO — 2015 R²','0.437'); b.metric('NOx — 2015 R²','0.035')
-    st.write('CO shows moderate predictive skill. NOx provides little improvement over the 2015 mean benchmark. Neither result establishes cross-plant validity.')
+    st.write('The original Stage 3 models were retained as benchmarks. The accuracy upgrade uses annual rolling-origin validation, then checks the already inspected 2015 dataset.')
+    model_comparison()
+    a,b=st.columns(2); a.metric('CO — 2015 R²','0.449'); b.metric('NOx — 2015 R²','0.312')
+    st.write('CO shows moderate predictive skill. NOx predictive skill improved materially but remains limited. Neither result establishes cross-plant validity.')
     t=st.selectbox('Choose pollutant for charts',['CO','NOX'],format_func=lambda v:v.replace('NOX','NOx'))
     annual=d.groupby('year')[t].mean().reset_index()
     chart(px.line(annual,x='year',y=t,markers=True,labels={t:'Mean concentration (mg/m³)','year':'Year'},title=t.replace('NOX','NOx')+' annual measured emissions').update_xaxes(dtick=1),config={'modeBarButtonsToRemove':['toImage']})
     png(annual.year,annual[t],t+' annual measured emissions','Year','Mean concentration (mg/m³)','annual_'+t)
     st.write('The graph compares annual measured concentrations. Changes in operating regimes can reduce model accuracy; the cause of the NOx shift cannot be identified from these measurements alone.')
     p=pd.read_csv(ROOT/f'{t}_2015_predictions.csv')
+    st.caption('Historical original model row-level diagnostics below; upgraded model aggregate residual distribution follows.')
     p['residual']=p[t]-p.predicted
     png(p[t],p.predicted,t+' measured versus predicted','Measured (mg/m³)','Predicted (mg/m³)','parity_'+t,True,'diagonal',visible=True)
     st.write('Points near the diagonal indicate accurate predictions; scatter away from it indicates error. The NOx model has especially limited predictive skill.')
     png(p.predicted,p.residual,t+' prediction errors','Predicted (mg/m³)','Residual (mg/m³)','residual_'+t,True,'zero',visible=True)
-    st.write('Residual = measured minus predicted. Ideally errors cluster around zero. In 2015 CO underpredicts by 0.959 mg/m³ on average; NOx overpredicts by 8.079 mg/m³.')
-    counts,edges=np.histogram(p.residual.to_numpy(),bins=50)
-    chart(histogram_fig(counts,edges,t.replace('NOX','NOx')+' residual distribution','Measured minus predicted (mg/m³)','#36bdb5' if t=='CO' else '#e7ae55'))
-    st.caption('A shifted or broad distribution indicates systematic bias or substantial prediction error.')
+    st.write('Residual = measured minus predicted. Ideally errors cluster around zero. In 2015 the upgraded CO model underpredicts by 0.940 mg/m³ on average; upgraded NOx overpredicts by 5.185 mg/m³.')
+    hist=upgrade_report()[t]['residual_histogram']; counts,edges=np.array(hist['counts']),np.array(hist['edges'])
+    chart(histogram_fig(counts,edges,t.replace('NOX','NOx')+' upgraded residual distribution','Measured minus predicted (mg/m³)','#36bdb5' if t=='CO' else '#e7ae55'))
+    st.caption('A shifted or broad distribution indicates bias or error. Extreme residuals are included in the outer bins; no individual upgraded evaluation records are displayed.')
     st.subheader('Which measurements matter to the deployed model?')
     st.write('Shuffle one original measurement at a time and recompute derived features before predicting. A larger increase in error indicates stronger predictive dependence, not a causal effect.')
     st.caption('Uses all recorded 2015 observations, including recorded sensor anomalies, for consistency with the retrospective evaluation. Five seeded permutations per input; no retraining. Correlated inputs can distort attribution.')
@@ -297,15 +299,13 @@ if page=='Home':
     if imp is None:
         st.warning('The saved importance analysis does not match the current model/data files. Recompute it offline before interpreting feature importance.')
     else:
-        st.caption(f'Precomputed from the unchanged deployed models. Unshuffled retrospective RMSE: {base:.3f} mg/m³. Repeat SD describes shuffle variability, not a confidence interval.')
+        st.caption(f'Precomputed from the upgraded deployed models. Unshuffled retrospective RMSE: {base:.3f} mg/m³. Repeat SD describes shuffle variability, not a confidence interval.')
         chart(px.bar(imp,x='RMSE increase (mg/m³)',y='Input variable',orientation='h',title=t.replace('NOX','NOx')+' deployed model importance',hover_data=['Measurement','Repeat SD (mg/m³)'],color_discrete_sequence=['#36bdb5' if t=='CO' else '#e7ae55']).update_yaxes(autorange='reversed'))
         st.dataframe(imp,hide_index=True)
         download(imp,'academic_'+t+'_deployed_importance')
         st.markdown('**Engineering interpretation of the measured importance**')
-        if t=='CO':
-            st.write('TIT (+1.242 mg/m³), TAT (+1.104 mg/m³) and TEY (+0.572 mg/m³) account for the largest increases in RMSE when shuffled. This is consistent with temperature-dependent CO oxidation and changes in load, mixing and residence time. TIT and TAT are bulk operating temperatures, not measured local flame temperatures.')
-        else:
-            st.write('AT (+4.625 mg/m³), GTEP (+2.894 mg/m³) and TAT (+2.593 mg/m³) produce the largest increases in RMSE when shuffled. Ambient temperature affects inlet density and compressor operation, while exhaust pressure and after-turbine temperature reflect turbine expansion and load. These variables may proxy combustion conditions, but weak NOx predictive skill prevents a reliable causal interpretation.')
+        top=imp.head(3)
+        st.write('Largest measured dependencies: '+', '.join(f"{row['Input variable']} ({row['RMSE increase (mg/m³)']:+.3f} mg/m³)" for _,row in top.iterrows())+'. These reflect predictive associations, not causation. Temperature, pressure and load are proxies for combustion conditions; local flame temperature and fuel properties were not measured.')
         st.caption('Negative importance can occur when shuffling improves retrospective error; it does not imply that increasing the measurement reduces emissions. Strongly correlated measurements may share predictive information.')
     with st.expander('Detailed rolling results and historical Stage 2 feature importance'):
         rolling=pd.read_csv(ROOT/'rolling_results.csv')
@@ -335,6 +335,7 @@ elif page=='Prediction':
         p=checked_predict(x,'academic')
         if p is not None:
             display(p)
+            st.caption('Historical 2015 absolute-error 90th percentiles (not prediction intervals): '+', '.join(f'{t.replace('NOX','NOx')} {r["historical_abs_error_p90"]:.2f} mg/m³' for t,r in upgrade_report().items())+'. Future errors may be larger.')
             reference=e.predict(pd.DataFrame([e.dev[F].median().to_dict()]))
             for col,t,color in zip(st.columns(2),['CO','NOX'],['#36bdb5','#e7ae55']):
                 with col:
@@ -388,7 +389,7 @@ elif page=='Prediction':
 else:
     st.header('Results & Conclusions')
     st.write('Main findings: CO is moderately predictable, while NOx is much harder to predict in later years.')
-    st.table(pd.DataFrame({'Pollutant':['CO','NOx'],'Deployed model':['Engineered gradient boosting','Gradient boosting'],'2015 R²':[.437,.035],'RMSE (mg/m³)':[1.677,10.934],'MAE (mg/m³)':[1.079,9.036]}))
+    model_comparison()
     st.caption('2015 retrospective results; smaller errors are better.')
     st.subheader('Historical emissions trends')
     for col,t in zip(st.columns(2),['CO','NOX']):
@@ -398,12 +399,15 @@ else:
             png(annual.year,annual[t],t+' annual measured emissions','Year','Mean concentration (mg/m³)','results_annual_'+t)
     st.write('Annual shifts demonstrate why chronological evaluation matters. Their causes cannot be identified from these measurements alone.')
     st.subheader('Key findings')
-    st.write('Stage 2 CO RMSE improved by 17.9% against linear regression. Selected NOx boosting performed worse than the independent-test baseline. Stage 3 retrospective NOx skill remains weak; no fresh independent test or cross-plant validation is available.')
+    st.write('Stage 2 CO RMSE improved by 17.9% against linear regression. Selected NOx boosting performed worse than the independent-test baseline. Upgraded NOx retrospective RMSE decreased by 15.5%; predictive skill remains limited; no fresh independent test or cross-plant validation is available.')
     st.subheader('Chemical engineering interpretation')
     st.write('CO forms during incomplete oxidation; higher local temperatures may accelerate burnout, depending on mixing, oxygen and residence time. Thermal NOx is sensitive to local flame temperature, oxygen and residence time. TIT and TAT are bulk temperatures, not flame temperatures. Ambient temperature affects inlet density and compressor operation; CDP and TEY reflect compression and load. These are plausible mechanisms, not proven causal relationships.')
     if importance_artifacts_match():
         st.markdown('**Evidence from the deployed-model diagnostics**')
-        st.write('For CO, shuffling turbine inlet temperature increased 2015 RMSE by 1.242 mg/m³; shuffling turbine after temperature increased it by 1.104 mg/m³. This is consistent with temperature-dependent oxidation and load effects. For NOx, ambient temperature had the largest permutation impact (+4.625 mg/m³), plausibly reflecting inlet density and operating regime. This association is not chemical causation; the NOx model explains very little of 2015 variation.')
+        for t in ['CO','NOX']:
+            imp,_=deployed_importance(t)
+            top=imp.head(3)
+            st.write(t.replace('NOX','NOx')+': '+', '.join(f"{row['Input variable']} ({row['RMSE increase (mg/m³)']:+.3f} mg/m³)" for _,row in top.iterrows())+'. Permutation impact is not chemical causation.')
         st.caption('See the Home tab for the complete five-repeat permutation analysis and its limitations.')
     st.subheader('Conclusion and future work')
     st.write('The project demonstrates end-to-end regression, chronological evaluation and interactive engineering analysis. Future work requires fresh independent observations, fuel and combustor measurements and cross-plant validation. This is a research prototype, not a compliance or plant-control system.')

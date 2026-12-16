@@ -1,0 +1,242 @@
+{
+  "CO": {
+    "winner": "blend-physics",
+    "validation_RMSE": 1.3917057274245315,
+    "candidate_2015": {
+      "RMSE": 1.658328314115773,
+      "MAE": 1.0626759686253828,
+      "R2": 0.44937059672885205,
+      "bias": -0.9398461367666354
+    },
+    "baseline": {
+      "model": "Engineered boosting",
+      "engineered": true,
+      "2015": {
+        "RMSE": 1.677253092541918,
+        "MAE": 1.0789267526411663,
+        "R2": 0.4367313638836705,
+        "bias": -0.9587502751943602
+      },
+      "validation_RMSE": 1.3982442960060755
+    },
+    "adopt": true,
+    "configs": 59,
+    "historical_abs_error_p90": 2.030624231398243,
+    "importance": [
+      {
+        "variable": "AT",
+        "rmse_increase": 0.04932994024022728,
+        "repeat_sd": 0.00535372334260776
+      },
+      {
+        "variable": "AP",
+        "rmse_increase": -0.006757222501691684,
+        "repeat_sd": 0.0026850163269041393
+      },
+      {
+        "variable": "AH",
+        "rmse_increase": 0.005682040313450454,
+        "repeat_sd": 0.0012311654464084937
+      },
+      {
+        "variable": "AFDP",
+        "rmse_increase": 0.009716436007311069,
+        "repeat_sd": 0.003616514010442868
+      },
+      {
+        "variable": "GTEP",
+        "rmse_increase": 0.06391660617423334,
+        "repeat_sd": 0.005445707937564747
+      },
+      {
+        "variable": "TIT",
+        "rmse_increase": 1.1422847085299144,
+        "repeat_sd": 0.07525904216806913
+      },
+      {
+        "variable": "TAT",
+        "rmse_increase": 1.217983808173491,
+        "repeat_sd": 0.0562864175102386
+      },
+      {
+        "variable": "TEY",
+        "rmse_increase": 0.588013994402244,
+        "repeat_sd": 0.01232717106159924
+      },
+      {
+        "variable": "CDP",
+        "rmse_increase": -0.032288666936476806,
+        "repeat_sd": 0.0015895450776668807
+      }
+    ],
+    "model_sha256": "97af7763996bea369ad2f21bd3cfa94d1b3be443580c7887167cedeccbfff53d",
+    "residual_histogram": {
+      "counts": [
+        6,
+        2,
+        3,
+        2,
+        2,
+        1,
+        1,
+        8,
+        36,
+        712,
+        3591,
+        2272,
+        508,
+        174,
+        47,
+        2,
+        0,
+        0,
+        4,
+        0,
+        13
+      ],
+      "edges": [
+        -10,
+        -9,
+        -8,
+        -7,
+        -6,
+        -5,
+        -4,
+        -3,
+        -2,
+        -1,
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    }
+  },
+  "NOX": {
+    "winner": "HGB|physics|last|none",
+    "validation_RMSE": 7.44990883820238,
+    "candidate_2015": {
+      "RMSE": 9.234073694292391,
+      "MAE": 6.958438266166047,
+      "R2": 0.31188199316780285,
+      "bias": 5.184820680162246
+    },
+    "baseline": {
+      "model": "Boosting",
+      "engineered": false,
+      "2015": {
+        "RMSE": 10.934061684484393,
+        "MAE": 9.035688476302282,
+        "R2": 0.035195568501730445,
+        "bias": 8.079099246791115
+      },
+      "validation_RMSE": 7.869439320218938
+    },
+    "adopt": true,
+    "configs": 59,
+    "historical_abs_error_p90": 14.895982399818227,
+    "importance": [
+      {
+        "variable": "AT",
+        "rmse_increase": 6.178883056916376,
+        "repeat_sd": 0.11511073901746473
+      },
+      {
+        "variable": "AP",
+        "rmse_increase": 0.2740171943564064,
+        "repeat_sd": 0.033081124342765174
+      },
+      {
+        "variable": "AH",
+        "rmse_increase": 0.49992443383280794,
+        "repeat_sd": 0.038665949643763596
+      },
+      {
+        "variable": "AFDP",
+        "rmse_increase": -1.249835931730363,
+        "repeat_sd": 0.03235472941509866
+      },
+      {
+        "variable": "GTEP",
+        "rmse_increase": -0.10696342355038305,
+        "repeat_sd": 0.00936862710048835
+      },
+      {
+        "variable": "TIT",
+        "rmse_increase": 1.068715374506422,
+        "repeat_sd": 0.04075093295276361
+      },
+      {
+        "variable": "TAT",
+        "rmse_increase": 1.3399855314720175,
+        "repeat_sd": 0.017913462392217725
+      },
+      {
+        "variable": "TEY",
+        "rmse_increase": 2.052548594274154,
+        "repeat_sd": 0.04044915576302255
+      },
+      {
+        "variable": "CDP",
+        "rmse_increase": 2.4751989411256456,
+        "repeat_sd": 0.018994373528015696
+      }
+    ],
+    "model_sha256": "2a5b7681fd331266d99d15ec8112367f46a2543f44d092c1f836acb0a5ebb636",
+    "residual_histogram": {
+      "counts": [
+        65,
+        138,
+        124,
+        119,
+        243,
+        453,
+        833,
+        1070,
+        1233,
+        1425,
+        875,
+        456,
+        220,
+        63,
+        33,
+        17,
+        7,
+        3,
+        2,
+        5
+      ],
+      "edges": [
+        -30,
+        -27,
+        -24,
+        -21,
+        -18,
+        -15,
+        -12,
+        -9,
+        -6,
+        -3,
+        0,
+        3,
+        6,
+        9,
+        12,
+        15,
+        18,
+        21,
+        24,
+        27,
+        30
+      ]
+    }
+  }
+}
