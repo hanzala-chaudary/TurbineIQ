@@ -21,7 +21,7 @@ st.markdown("""<style>
 [data-testid="stHeader"],[data-testid="stSidebar"]{background:#151d28;color:#e5edf5}
 .block-container{max-width:1280px;padding-top:2rem}
 .stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp [data-testid="stMetricValue"],.stApp [data-testid="stMetricLabel"]{color:#e5edf5}
-.stApp [data-testid="stCaptionContainer"],.stApp [data-testid="stCaptionContainer"] *{color:#bccbdd!important}
+.stApp [data-testid="stCaptionContainer"],.stApp [data-testid="stCaptionContainer"] *{color:#bccbdd!important;opacity:1!important}
 .stApp [data-testid="stWidgetLabel"] svg,.stApp [data-testid="stTooltipIcon"] svg{fill:#bccbdd;color:#bccbdd}
 .stApp [data-testid="stAlert"]>div{background:#203346!important;color:#e5edf5!important}
 .stApp [data-testid="stAlert"] p{color:#e5edf5!important}
@@ -56,7 +56,7 @@ st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
 st.sidebar.markdown('[Professional Edition — advanced tools](https://turbineiq.streamlit.app/)')
-st.sidebar.caption('Academic build A7 · rendering & performance QA')
+st.sidebar.caption('Academic build A7.1')
  
 # Reproduced offline from the existing Stage 3 artifacts using the original
 # algorithm: all 2015 records, seed 42, five independently shuffled repeats
@@ -255,9 +255,10 @@ if page=='Home':
     st.subheader('3. Model development')
     st.write('Stage 2: 2011–2013 development (22,191 rows), 2014–2015 independent test (14,542 rows). Models were selected using annual validation RMSE, not test results.')
     metrics=pd.read_csv(ROOT/'stage2_results/metrics.csv')
-    st.dataframe(metrics,hide_index=True)
+    display_metrics=metrics.assign(target=metrics.target.replace({'NOX':'NOx'})).rename(columns={'target':'Pollutant','model':'Model','selected':'Selected','CV_RMSE':'CV RMSE (mg/m³)','R2':'R²','RMSE':'Test RMSE (mg/m³)','MAE':'Test MAE (mg/m³)'})
+    st.dataframe(display_metrics.round(3),hide_index=True)
     comparison=pd.DataFrame({'Model':['Linear','Boosting','Linear','Boosting'],'Pollutant':['CO','CO','NOx','NOx'],'Independent test RMSE (mg/m³)':[1.921038,1.577330,10.260778,12.328852]})
-    chart(px.bar(comparison,x='Model',y='Independent test RMSE (mg/m³)',facet_col='Pollutant',color='Model',title='Stage 2 · baseline versus selected model').update_yaxes(matches=None))
+    chart(px.bar(comparison,x='Model',y='Independent test RMSE (mg/m³)',facet_col='Pollutant',color='Model',text_auto='.3f',title='Stage 2 · baseline versus selected model').update_yaxes(matches=None,showticklabels=True,rangemode='tozero'))
     st.caption('Compare models within each pollutant, not across pollutants.')
     download(metrics,'academic_stage2_metrics')
     st.caption('RMSE and MAE measure prediction error in mg/m³; smaller is better. R² measures improvement over the evaluation mean benchmark; negative values indicate worse performance.')
