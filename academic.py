@@ -19,6 +19,13 @@ d=get_data()
 st.markdown("""<style>
 .stApp{background:#10151d;color:#e5edf5}
 [data-testid="stHeader"],[data-testid="stSidebar"]{background:#151d28;color:#e5edf5}
+/* Streamlit-native chrome icons use independent colors, including a baked-in GitHub SVG. */
+.stApp button[aria-controls="stSidebar"],.stApp button[aria-label="Expand sidebar"],.stApp button[aria-label="Collapse sidebar"]{color:#e5edf5!important}
+.stApp button[aria-controls="stSidebar"] [data-testid="stIconMaterial"],.stApp button[aria-label="Expand sidebar"] span,.stApp button[aria-label="Collapse sidebar"] span{color:#e5edf5!important}
+.stApp [data-testid="stSidebarCollapseButton"]{visibility:visible!important;opacity:1!important}
+.stApp [data-testid="stHeader"] [data-testid="stToolbarActionButtonIcon"]{filter:brightness(0) invert(1)!important}
+.stApp [data-testid="stHeader"] [data-testid="stMainMenuButton"]{color:#e5edf5!important}
+
 .block-container{max-width:1280px;padding-top:2rem}
 .stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp [data-testid="stMetricValue"],.stApp [data-testid="stMetricLabel"]{color:#e5edf5}
 .stApp [data-testid="stCaptionContainer"],.stApp [data-testid="stCaptionContainer"] *{color:#bccbdd!important;opacity:1!important}
@@ -58,7 +65,7 @@ st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
 st.sidebar.markdown('[Professional Edition — advanced tools](https://turbineiq.streamlit.app/)')
-st.sidebar.caption('Academic build A7.3')
+st.sidebar.caption('Academic build A7.4')
  
 # Reproduced offline from the existing Stage 3 artifacts using the original
 # algorithm: all 2015 records, seed 42, five independently shuffled repeats
