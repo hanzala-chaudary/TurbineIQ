@@ -8,8 +8,10 @@ import plotly.express as px
 from engine import Engine,F,LABELS,ROOT
 st.set_page_config(page_title='TurbineIQ | Engineering analytics',page_icon='⚙️',layout='wide')
 @st.cache_resource
-def get_engine(version): return Engine()
-e=get_engine('accuracy-a8'); d=e.data
+def get_engine(version):
+    import importlib, engine
+    return importlib.reload(engine).Engine()
+e=get_engine('accuracy-a8-refresh'); d=e.data
 st.markdown("""<style>
 .block-container{padding-top:2.2rem;max-width:1500px}
 [data-testid="stSidebar"]{background:#e8eff5}
@@ -26,7 +28,7 @@ st.markdown("""<style>
 </style>""",unsafe_allow_html=True)
 st.sidebar.markdown('<div class="tiq-kicker">ENGINEERING INTELLIGENCE</div><div class="tiq-brand">◈ TurbineIQ</div>',unsafe_allow_html=True)
 page=st.sidebar.radio('Workspace',['Overview','Live Predictor','Data Explorer','Model Performance','Explainable AI','Sensitivity Lab','Scenario Analysis','Documentation'])
-st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary'); st.sidebar.caption('Build QA-5')
+st.sidebar.divider(); st.sidebar.caption('UET Lahore • Chemical Engineering'); st.sidebar.caption('Khizar Hayat · Hanzala Chaudary'); st.sidebar.caption('Build QA-5.1')
 st.title(page)
 st.caption('TURBINEIQ  /  INDUSTRIAL EMISSIONS ANALYTICS  /  RESEARCH WORKSPACE')
 st.warning('Research prototype. NOx generalization is weak; predictions are not suitable for compliance or plant control.')
