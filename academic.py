@@ -56,7 +56,7 @@ st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
 st.sidebar.markdown('[Professional Edition — advanced tools](https://turbineiq.streamlit.app/)')
-st.sidebar.caption('Academic build A7.1')
+st.sidebar.caption('Academic build A7.2')
  
 # Reproduced offline from the existing Stage 3 artifacts using the original
 # algorithm: all 2015 records, seed 42, five independently shuffled repeats
@@ -292,6 +292,12 @@ if page=='Home':
         chart(px.bar(imp,x='RMSE increase (mg/m³)',y='Input variable',orientation='h',title=t.replace('NOX','NOx')+' deployed model importance',hover_data=['Measurement','Repeat SD (mg/m³)'],color_discrete_sequence=['#36bdb5' if t=='CO' else '#e7ae55']).update_yaxes(autorange='reversed'))
         st.dataframe(imp,hide_index=True)
         download(imp,'academic_'+t+'_deployed_importance')
+        st.markdown('**Engineering interpretation of the measured importance**')
+        if t=='CO':
+            st.write('TIT (+1.242 mg/m³), TAT (+1.104 mg/m³) and TEY (+0.572 mg/m³) account for the largest increases in RMSE when shuffled. This is consistent with temperature-dependent CO oxidation and changes in load, mixing and residence time. TIT and TAT are bulk operating temperatures, not measured local flame temperatures.')
+        else:
+            st.write('AT (+4.625 mg/m³), GTEP (+2.894 mg/m³) and TAT (+2.593 mg/m³) produce the largest increases in RMSE when shuffled. Ambient temperature affects inlet density and compressor operation, while exhaust pressure and after-turbine temperature reflect turbine expansion and load. These variables may proxy combustion conditions, but weak NOx predictive skill prevents a reliable causal interpretation.')
+        st.caption('Negative importance can occur when shuffling improves retrospective error; it does not imply that increasing the measurement reduces emissions. Strongly correlated measurements may share predictive information.')
     with st.expander('Detailed rolling results and historical Stage 2 feature importance'):
         rolling=pd.read_csv(ROOT/'rolling_results.csv')
         st.dataframe(rolling,hide_index=True)
@@ -386,6 +392,10 @@ else:
     st.write('Stage 2 CO RMSE improved by 17.9% against linear regression. Selected NOx boosting performed worse than the independent-test baseline. Stage 3 retrospective NOx skill remains weak; no fresh independent test or cross-plant validation is available.')
     st.subheader('Chemical engineering interpretation')
     st.write('CO forms during incomplete oxidation; higher local temperatures may accelerate burnout, depending on mixing, oxygen and residence time. Thermal NOx is sensitive to local flame temperature, oxygen and residence time. TIT and TAT are bulk temperatures, not flame temperatures. Ambient temperature affects inlet density and compressor operation; CDP and TEY reflect compression and load. These are plausible mechanisms, not proven causal relationships.')
+    if importance_artifacts_match():
+        st.markdown('**Evidence from the deployed-model diagnostics**')
+        st.write('For CO, shuffling turbine inlet temperature increased 2015 RMSE by 1.242 mg/m³; shuffling turbine after temperature increased it by 1.104 mg/m³. This is consistent with temperature-dependent oxidation and load effects. For NOx, ambient temperature had the largest permutation impact (+4.625 mg/m³), plausibly reflecting inlet density and operating regime. This association is not chemical causation; the NOx model explains very little of 2015 variation.')
+        st.caption('See the Home tab for the complete five-repeat permutation analysis and its limitations.')
     st.subheader('Conclusion and future work')
     st.write('The project demonstrates end-to-end regression, chronological evaluation and interactive engineering analysis. Future work requires fresh independent observations, fuel and combustor measurements and cross-plant validation. This is a research prototype, not a compliance or plant-control system.')
     st.markdown('Dataset: [UCI Gas Turbine CO and NOx Emission Data Set](https://doi.org/10.24432/C5WC95) · [Source code](https://github.com/hanzala-chaudary/TurbineIQ) · [Professional Edition](https://turbineiq.streamlit.app/)')
