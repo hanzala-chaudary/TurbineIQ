@@ -13,7 +13,7 @@ from engine import Engine,F,LABELS,ROOT
 from improve import load
 st.set_page_config(page_title='TurbineIQ | Academic Edition',page_icon='⚙️',layout='wide')
 @st.cache_resource
-def get_engine(): return Engine()
+def get_engine(version): return Engine()
 @st.cache_data(show_spinner=False)
 def get_data(): return load()
 d=get_data()
@@ -61,7 +61,7 @@ st.caption('Academic Edition | UET Lahore • Chemical Engineering')
 pages=['Home','Prediction','Results & Conclusions']
 def go(target): st.session_state.nav=target
 page=st.radio('Navigation',pages,horizontal=True,key='nav',label_visibility='collapsed')
-e=get_engine() if page=='Prediction' else None
+e=get_engine('accuracy-a8') if page=='Prediction' else None
 st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
