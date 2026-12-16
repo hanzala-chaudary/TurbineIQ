@@ -9,19 +9,33 @@ import plotly.graph_objects as go_fig
 import plotly.io as pio
 pio.templates.default='plotly_dark'
 from engine import Engine,F,LABELS,ROOT
-from improve import features
-from threadpoolctl import threadpool_limits
+from improve import load
 st.set_page_config(page_title='TurbineIQ | Academic Edition',page_icon='⚙️',layout='wide')
 @st.cache_resource
 def get_engine(): return Engine()
-e=get_engine()
-d=e.data
+@st.cache_data(show_spinner=False)
+def get_data(): return load()
+d=get_data()
 st.markdown("""<style>
 .stApp{background:#10151d;color:#e5edf5}
 [data-testid="stHeader"],[data-testid="stSidebar"]{background:#151d28;color:#e5edf5}
 .block-container{max-width:1280px;padding-top:2rem}
 .stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp [data-testid="stMetricValue"],.stApp [data-testid="stMetricLabel"]{color:#e5edf5}
-.stApp [data-testid="stCaptionContainer"] p{color:#a9b9ca}
+.stApp [data-testid="stCaptionContainer"],.stApp [data-testid="stCaptionContainer"] *{color:#bccbdd!important}
+.stApp [data-testid="stWidgetLabel"] svg,.stApp [data-testid="stTooltipIcon"] svg{fill:#bccbdd;color:#bccbdd}
+.stApp [data-testid="stAlert"]>div{background:#203346!important;color:#e5edf5!important}
+.stApp [data-testid="stAlert"] p{color:#e5edf5!important}
+.stApp button[aria-label^="Help for"]{background:transparent;border:none;color:#bccbdd}
+.stApp [data-testid="stExpander"] details{background:#192331;border-color:#42536a;color:#e5edf5}
+.stApp [data-testid="stExpander"] summary,.stApp [data-testid="stExpander"] summary *{color:#e5edf5}
+.stApp [data-testid="stTable"] th,.stApp [data-testid="stTable"] td{background:#192331;color:#e5edf5;border-color:#42536a}
+.matrix-scroll{width:100%;overflow-x:auto;border:1px solid #42536a;border-radius:8px}
+.matrix-scroll table{border-collapse:collapse;min-width:650px;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
+.matrix-scroll th,.matrix-scroll td{padding:7px 3px;font-size:12px;text-align:center;border:1px solid #435369;white-space:nowrap}
+.matrix-scroll th{background:#192331;color:#e5edf5;font-weight:600}
+.matrix-scroll td{color:#fff}
+.matrix-scroll tr th:first-child{position:sticky;left:0;z-index:1;background:#192331}
+
 .stApp [data-baseweb="select"]>div,.stApp [data-baseweb="input"]>div{background:#202b39;color:#e5edf5}
 .stApp button{background:#202b39;color:#e5edf5;border-color:#42536a}
 .stApp button[kind="primary"]{background:#087f8c;color:white}
@@ -37,32 +51,68 @@ st.caption('Academic Edition | UET Lahore • Chemical Engineering')
 pages=['Home','Prediction','Results & Conclusions']
 def go(target): st.session_state.nav=target
 page=st.radio('Navigation',pages,horizontal=True,key='nav',label_visibility='collapsed')
+e=get_engine() if page=='Prediction' else None
 st.sidebar.header('About this project')
 st.sidebar.write('Hanzala Chaudary — 2023-CH-231')
 st.sidebar.write('Khizar Hayat — 2023-CH-207')
 st.sidebar.markdown('[Professional Edition — advanced tools](https://turbineiq.streamlit.app/)')
-st.sidebar.caption('Academic build A6')
+st.sidebar.caption('Academic build A7 · rendering & performance QA')
  
-@st.cache_data(show_spinner='Calculating deployed-model importance on 2015 observations…')
+# Reproduced offline from the existing Stage 3 artifacts using the original
+# algorithm: all 2015 records, seed 42, five independently shuffled repeats
+# per raw feature, recomputing engineered features for every evaluation.
+# No inference or fitting is performed when rendering Home.
+IMPORTANCE_CSV = {'CO': 'Input variable,RMSE increase (mg/m³),Repeat SD (mg/m³)\nAT,0.054459855862596517,0.0042186463631151624\nAP,-0.011134957219062613,0.0028977582742202392\nAH,0.020712375799425996,0.002148196343899345\nAFDP,0.01795513751869917,0.004115782456395649\nGTEP,0.04294908093624268,0.006064353663562017\nTIT,1.2417377747026972,0.0687219482158538\nTAT,1.1041511215404094,0.047391511989152035\nTEY,0.5716336240866767,0.010471711048932308\nCDP,-0.08329772117036952,0.0021225363021348115\n', 'NOX': 'Input variable,RMSE increase (mg/m³),Repeat SD (mg/m³)\nAT,4.624752456942057,0.11479010311534055\nAP,0.3255606399026455,0.013117678427213234\nAH,0.27313184535926316,0.02476405735830024\nAFDP,0.1680379359457568,0.029213198268075103\nGTEP,2.894195883053689,0.13259188414793266\nTIT,2.131839267060496,0.06290017557025959\nTAT,2.5929642005316116,0.02345496357442207\nTEY,-0.14680690762868878,0.00822109224013005\nCDP,0.36586535089740907,0.005220593300662009\n'}
+IMPORTANCE_BASELINE={'CO':1.677253092541918,'NOX':10.934061684484393}
+IMPORTANCE_ARTIFACTS={
+    'dataset.zip':'d8213a1f39222dddf53eeb9201d12c20cce672ae',
+    'models/CO.joblib':'4413853c9a46369ca3da95a24f2a4c07ac79b76a',
+    'models/NOX.joblib':'61e7c1afe44b219ba9dd5f4421342bc70f0dc73d',
+    'improve.py':'48e145f082ba525aa18324e7a3c7346c4cedb87e',
+}
+@st.cache_data(show_spinner=False)
+def importance_artifacts_match():
+    for name,expected in IMPORTANCE_ARTIFACTS.items():
+        payload=(ROOT/name).read_bytes()
+        if hashlib.sha1(f'blob {len(payload)}\0'.encode()+payload).hexdigest()!=expected:
+            return False
+    return True
+
+@st.cache_data(show_spinner=False)
 def deployed_importance(t):
-    engine=get_engine()
-    test=engine.data.loc[engine.data.year==2015]
-    x=test[F].reset_index(drop=True)
-    y=test[t].to_numpy()
-    model=engine.models[t]
-    engineered=engine.summary[t]['engineered']
-    rng=np.random.default_rng(42)
+    if not importance_artifacts_match():
+        return None,None
+    imp=pd.read_csv(io.StringIO(IMPORTANCE_CSV[t]),float_precision='round_trip')
+    imp.insert(1,'Measurement',imp['Input variable'].map(LABELS))
+    return imp.sort_values('RMSE increase (mg/m³)',ascending=False),IMPORTANCE_BASELINE[t]
+
+def correlation_matrix(corr):
+    # HTML table has no Plotly or WebGL dependency and remains scrollable on phones.
+    head='<thead><tr><th scope="col">r</th>'+''.join(f'<th scope="col">{c}</th>' for c in corr.columns)+'</tr></thead>'
     rows=[]
-    with threadpool_limits(limits=2):
-        baseline=float(np.sqrt(np.mean((y-model.predict(features(x,engineered)))**2)))
-        for f in F:
-            changes=[]
-            for _ in range(5):
-                shuffled=x.copy()
-                shuffled[f]=rng.permutation(x[f].to_numpy())
-                changes.append(float(np.sqrt(np.mean((y-model.predict(features(shuffled,engineered)))**2)))-baseline)
-            rows.append({'Input variable':f,'Measurement':LABELS[f],'RMSE increase (mg/m³)':np.mean(changes),'Repeat SD (mg/m³)':np.std(changes,ddof=1)})
-    return pd.DataFrame(rows).sort_values('RMSE increase (mg/m³)',ascending=False),baseline
+    for name,row in corr.iterrows():
+        cells=[]
+        for value in row:
+            v=float(value)
+            color=(25,35,49)
+            end=(29,91,147) if v<0 else (153,54,45)
+            rgb=tuple(round(a+(b-a)*abs(v)) for a,b in zip(color,end))
+            cells.append(f'<td style="background:rgb{rgb}" title="{v:.5f}">{v:.2f}</td>')
+        rows.append(f'<tr><th scope="row">{name}</th>'+''.join(cells)+'</tr>')
+    st.markdown('<div class="matrix-scroll" role="region" aria-label="Pearson correlation matrix" tabindex="0"><table aria-label="Pearson correlation matrix">'+head+'<tbody>'+''.join(rows)+'</tbody></table></div>',unsafe_allow_html=True)
+    st.caption('Blue = negative correlation; red = positive correlation. Values range from −1 to +1; scroll horizontally on small screens.')
+
+@st.cache_data(show_spinner=False)
+def history_histogram(t):
+    counts,edges=np.histogram(get_data()[t].to_numpy(),bins=60)
+    return counts,edges
+
+def histogram_fig(values,edges,title,xlabel,color):
+    centers=(edges[:-1]+edges[1:])/2
+    labels=[f'{lo:.2f}–{hi:.2f}' for lo,hi in zip(edges[:-1],edges[1:])]
+    fig=go_fig.Figure(go_fig.Bar(x=centers,y=values,width=np.diff(edges),marker_color=color,customdata=labels,hovertemplate='%{customdata} mg/m³<br>Count: %{y}<extra></extra>'))
+    fig.update_layout(title=title,xaxis_title=xlabel,yaxis_title='Count',bargap=0)
+    return fig
 
 MECHANISMS={
     'AT':'Warmer inlet air generally reduces density at fixed pressure and changes compressor operation. Emissions also depend on fuel scheduling and load.',
@@ -138,24 +188,38 @@ def checked_predict(x, key):
     return p
 def download(df,key):
     st.download_button('Download '+key.replace('academic_','').replace('_',' ').replace('stage2','Stage 2').replace('NOX','NOx')+' CSV',df.to_csv(index=False),key+'.csv','text/csv',key=key,on_click='ignore')
-def png(x,y,title,xlabel,ylabel,key,scatter=False,reference=None):
+@st.cache_data(show_spinner=False,max_entries=64)
+def png_bytes(x,y,title,xlabel,ylabel,scatter=False,reference=None):
     title=title.replace('NOX','NOx')
     xlabel=xlabel.replace('NOX','NOx'); ylabel=ylabel.replace('NOX','NOx')
-    fig,ax=plt.subplots(figsize=(7,4))
-    if scatter: ax.scatter(x,y,s=5,alpha=.25)
-    else: ax.plot(x,y,marker='o')
+    fig,ax=plt.subplots(figsize=(7,4),facecolor='#192331')
+    ax.set_facecolor('#192331')
+    ax.tick_params(colors='#e5edf5')
+    ax.xaxis.label.set_color('#e5edf5'); ax.yaxis.label.set_color('#e5edf5')
+    ax.title.set_color('#e5edf5')
+    for spine in ax.spines.values(): spine.set_color('#65778a')
+    ax.grid(color='#42536a',alpha=.35)
+    color='#e7ae55' if 'NOx' in title else '#36bdb5'
+    if scatter: ax.scatter(x,y,s=5,alpha=.3,color=color,edgecolors='none')
+    else: ax.plot(x,y,marker='o',color=color)
     if reference=='diagonal':
         lo=min(min(x),min(y)); hi=max(max(x),max(y)); ax.plot([lo,hi],[lo,hi],color='gray')
     if reference=='zero': ax.axhline(0,color='gray')
     ax.set(title=title,xlabel=xlabel,ylabel=ylabel)
     if xlabel=='Year': ax.set_xticks(list(x))
     fig.tight_layout(); buf=io.BytesIO(); fig.savefig(buf,format='png',dpi=150); plt.close(fig)
-    st.download_button('Download '+title+' PNG',buf.getvalue(),key+'.png','image/png',key=key,on_click='ignore')
+    return buf.getvalue()
+
+def png(x,y,title,xlabel,ylabel,key,scatter=False,reference=None,visible=False):
+    data=png_bytes(x,y,title,xlabel,ylabel,scatter,reference)
+    if visible:
+        st.image(data,use_container_width=True)
+    st.download_button('Download '+title.replace('NOX','NOx')+' PNG',data,key+'.png','image/png',key=key,on_click='ignore')
 
 def explain(t):
     st.markdown('**What the emissions mean**')
     st.write('CO indicates incomplete fuel oxidation; NOx forms through temperature-sensitive reactions involving nitrogen and oxygen. These estimates describe exhaust concentrations, not total emitted mass or regulatory compliance.')
-    st.info('CO predictions have moderate accuracy; The NOx model was much less useful at predicting a later year. Neither is a compliance or plant-control measurement.')
+    st.info('CO predictions have moderate accuracy; the NOx model was much less useful at predicting a later year. Neither is a compliance or plant-control measurement.')
 def valid_rows(frame):
     return frame[frame.AH.between(0,100)&(frame[['AT','TIT','TAT']]>-273.15).all(axis=1)&(frame[['AP','CDP','GTEP']]>0).all(axis=1)]
 if page=='Home':
@@ -174,7 +238,8 @@ if page=='Home':
     
     explain(None)
     st.subheader('2. Dataset and preprocessing')
-    st.write('36,733 observations from 2011–2015. No missing or nonfinite observations were found. Seven identical 2014 records were retained because timestamps were unavailable. Outliers were inspected rather than automatically deleted. Recorded humidity anomalies were retained for reproducibility, but physically invalid prediction inputs are rejected.')
+    st.markdown('Dataset: [UCI Gas Turbine CO and NOx Emission Data Set](https://doi.org/10.24432/C5WC95) · Single industrial plant in Turkey.')
+    st.write('36,733 observations from 2011–2015. No missing or nonfinite observations were found. Seven identical 2014 records were retained because timestamps were unavailable. Outliers were inspected rather than automatically deleted. 478 relative humidity readings above 100% were retained for reproducibility, but physically invalid prediction inputs are rejected.')
     st.write('Linear and Ridge models use training-fitted standardization; tree models do not require scaling. Chronological validation avoids training on future observations.')
     with st.expander('Input variables and historical data'):
         glossary=pd.DataFrame({'Code':F,'Measurement': [LABELS[f] for f in F]})
@@ -183,7 +248,8 @@ if page=='Home':
         download(d,'academic_historical_all_years')
     st.subheader('Correlation matrix')
     corr=d.loc[d.year<=2013,F+['CO','NOX']].corr().rename(index={'NOX':'NOx'},columns={'NOX':'NOx'})
-    chart(px.imshow(corr,text_auto='.2f',zmin=-1,zmax=1,color_continuous_scale='RdBu_r',title='Pearson correlation · Stage 2 development data',aspect='auto'))
+    st.caption('Pearson correlation · Stage 2 development data (2011–2013)')
+    correlation_matrix(corr)
     st.caption('Linear association among measured variables; correlation does not establish causation.')
     download(corr.reset_index().rename(columns={'index':'Variable'}),'academic_correlation_matrix')
     st.subheader('3. Model development')
@@ -202,29 +268,27 @@ if page=='Home':
     st.write('CO shows moderate predictive skill. NOx provides little improvement over the 2015 mean benchmark. Neither result establishes cross-plant validity.')
     t=st.selectbox('Choose pollutant for charts',['CO','NOX'],format_func=lambda v:v.replace('NOX','NOx'))
     annual=d.groupby('year')[t].mean().reset_index()
-    st.plotly_chart(px.line(annual,x='year',y=t,markers=True,labels={t:'Mean concentration (mg/m³)','year':'Year'},title=t.replace('NOX','NOx')+' annual measured emissions').update_xaxes(dtick=1),use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
+    chart(px.line(annual,x='year',y=t,markers=True,labels={t:'Mean concentration (mg/m³)','year':'Year'},title=t.replace('NOX','NOx')+' annual measured emissions').update_xaxes(dtick=1),config={'modeBarButtonsToRemove':['toImage']})
     png(annual.year,annual[t],t+' annual measured emissions','Year','Mean concentration (mg/m³)','annual_'+t)
     st.write('The graph compares annual measured concentrations. Changes in operating regimes can reduce model accuracy; the cause of the NOx shift cannot be identified from these measurements alone.')
     p=pd.read_csv(ROOT/f'{t}_2015_predictions.csv')
     p['residual']=p[t]-p.predicted
-    lo=min(p[t].min(),p.predicted.min()); hi=max(p[t].max(),p.predicted.max())
-    fig=px.scatter(p,x=t,y='predicted',render_mode='svg',opacity=.25,labels={t:'Measured (mg/m³)','predicted':'Predicted (mg/m³)'},title=t.replace('NOX','NOx')+' measured versus predicted')
-    fig.add_shape(type='line',x0=lo,y0=lo,x1=hi,y1=hi)
-    st.plotly_chart(fig,use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
-    png(p[t],p.predicted,t+' measured versus predicted','Measured (mg/m³)','Predicted (mg/m³)','parity_'+t,True,'diagonal')
+    png(p[t],p.predicted,t+' measured versus predicted','Measured (mg/m³)','Predicted (mg/m³)','parity_'+t,True,'diagonal',visible=True)
     st.write('Points near the diagonal indicate accurate predictions; scatter away from it indicates error. The NOx model has especially limited predictive skill.')
-    st.plotly_chart(px.scatter(p,x='predicted',y='residual',render_mode='svg',opacity=.25,title=t.replace('NOX','NOx')+' prediction errors',labels={'predicted':'Predicted (mg/m³)','residual':'Residual (mg/m³)'}).add_hline(y=0),use_container_width=True,config={'modeBarButtonsToRemove':['toImage']})
-    png(p.predicted,p.residual,t+' prediction errors','Predicted (mg/m³)','Residual (mg/m³)','residual_'+t,True,'zero')
+    png(p.predicted,p.residual,t+' prediction errors','Predicted (mg/m³)','Residual (mg/m³)','residual_'+t,True,'zero',visible=True)
     st.write('Residual = measured minus predicted. Ideally errors cluster around zero. In 2015 CO underpredicts by 0.959 mg/m³ on average; NOx overpredicts by 8.079 mg/m³.')
-    chart(px.histogram(p,x='residual',nbins=50,title=t.replace('NOX','NOx')+' residual distribution',labels={'residual':'Measured minus predicted (mg/m³)'}))
+    counts,edges=np.histogram(p.residual.to_numpy(),bins=50)
+    chart(histogram_fig(counts,edges,t.replace('NOX','NOx')+' residual distribution','Measured minus predicted (mg/m³)','#36bdb5' if t=='CO' else '#e7ae55'))
     st.caption('A shifted or broad distribution indicates systematic bias or substantial prediction error.')
     st.subheader('Which measurements matter to the deployed model?')
     st.write('Shuffle one original measurement at a time and recompute derived features before predicting. A larger increase in error indicates stronger predictive dependence, not a causal effect.')
     st.caption('Uses all recorded 2015 observations, including recorded sensor anomalies, for consistency with the retrospective evaluation. Five seeded permutations per input; no retraining. Correlated inputs can distort attribution.')
-    if True:
-        imp,base=deployed_importance(t)
-        st.caption(f'Unshuffled retrospective RMSE: {base:.3f} mg/m³. Repeat SD describes shuffle variability, not a confidence interval.')
-        st.plotly_chart(px.bar(imp,x='RMSE increase (mg/m³)',y='Input variable',orientation='h',title=t.replace('NOX','NOx')+' deployed model importance',hover_data=['Measurement','Repeat SD (mg/m³)']),use_container_width=True)
+    imp,base=deployed_importance(t)
+    if imp is None:
+        st.warning('The saved importance analysis does not match the current model/data files. Recompute it offline before interpreting feature importance.')
+    else:
+        st.caption(f'Precomputed from the unchanged deployed models. Unshuffled retrospective RMSE: {base:.3f} mg/m³. Repeat SD describes shuffle variability, not a confidence interval.')
+        chart(px.bar(imp,x='RMSE increase (mg/m³)',y='Input variable',orientation='h',title=t.replace('NOX','NOx')+' deployed model importance',hover_data=['Measurement','Repeat SD (mg/m³)'],color_discrete_sequence=['#36bdb5' if t=='CO' else '#e7ae55']).update_yaxes(autorange='reversed'))
         st.dataframe(imp,hide_index=True)
         download(imp,'academic_'+t+'_deployed_importance')
     with st.expander('Detailed rolling results and historical Stage 2 feature importance'):
@@ -249,7 +313,7 @@ elif page=='Prediction':
     cols=st.columns(4)
     for col,label,q in zip(cols,['Lower yield','Typical yield','Higher yield','Reset medians'],[.1,.5,.9,None]):
         col.button(label,on_click=preset,args=(q,),use_container_width=True)
-    st.caption('Presets load real historical records; reset restores development medians. Sliders are bounded by observed training ranges and physical humidity limits.')
+    st.caption('Presets load real historical records; reset restores development medians. Sliders use observed training ranges and physical humidity limits. Individually valid inputs do not guarantee a jointly feasible operating condition.')
     x=inputs('academic')
     try:
         p=checked_predict(x,'academic')
@@ -262,7 +326,8 @@ elif page=='Prediction':
                     fig=go_fig.Figure(go_fig.Indicator(mode='gauge+number+delta',value=value,number={'suffix':' mg/m³','valueformat':'.3f'},delta={'reference':ref,'valueformat':'.3f','increasing':{'color':'#a9b9ca'},'decreasing':{'color':'#a9b9ca'}},title={'text':t.replace('NOX','NOx')},gauge={'axis':{'range':[min(0,value),max(float(d[t].max()),value,1)]},'bar':{'color':color}}))
                     fig.update_layout(height=270)
                     chart(fig)
-                    hist=px.histogram(d,x=t,nbins=60,title=t.replace('NOX','NOx')+' · historical measured distribution',labels={t:'Concentration (mg/m³)'},color_discrete_sequence=[color])
+                    counts,edges=history_histogram(t)
+                    hist=histogram_fig(counts,edges,t.replace('NOX','NOx')+' · historical measured distribution','Concentration (mg/m³)',color)
                     hist.add_vline(x=value,line_color='white',line_width=3,annotation_text='Current estimate')
                     hist.add_vline(x=ref,line_color='#a9b9ca',line_dash='dash',annotation_text='Median-input estimate')
                     chart(hist)
@@ -289,12 +354,13 @@ elif page=='Prediction':
         except ValueError as err: st.error(str(err))
     with st.expander('Advanced: compare two operating conditions'):
         st.write('Scenario A uses the selected inputs above. Enter scenario B below.')
+        compare_enabled=st.checkbox('Enable live scenario comparison',key='academic_enable_comparison')
         def copy_a():
             for f in F: st.session_state['academic_b'+f]=float(x[f].iloc[0])
         st.button('Copy Scenario A into B',on_click=copy_a)
         b=inputs('academic_b')
         try:
-            p=checked_predict(pd.concat([x,b],ignore_index=True),'academic_compare')
+            p=checked_predict(pd.concat([x,b],ignore_index=True),'academic_compare') if compare_enabled else None
             if p is not None:
                 st.dataframe(pd.DataFrame({'Measurement':[LABELS[f] for f in F]+['CO (mg/m³)','NOx (mg/m³)'],'Scenario A':[float(x[f].iloc[0]) for f in F]+[p.CO.iloc[0],p.NOX.iloc[0]],'Scenario B':[float(b[f].iloc[0]) for f in F]+[p.CO.iloc[1],p.NOX.iloc[1]]}),hide_index=True)
                 st.write('Change: B minus A')
@@ -322,3 +388,4 @@ else:
     st.subheader('Conclusion and future work')
     st.write('The project demonstrates end-to-end regression, chronological evaluation and interactive engineering analysis. Future work requires fresh independent observations, fuel and combustor measurements and cross-plant validation. This is a research prototype, not a compliance or plant-control system.')
     st.markdown('Dataset: [UCI Gas Turbine CO and NOx Emission Data Set](https://doi.org/10.24432/C5WC95) · [Source code](https://github.com/hanzala-chaudary/TurbineIQ) · [Professional Edition](https://turbineiq.streamlit.app/)')
+
