@@ -1,3 +1,17 @@
+# TurbineIQ v9.0
+
+[Academic](https://turbineiq-academic.streamlit.app/) · [Engineering](https://turbineiq.streamlit.app/)
+
+Compare ordinary least squares, the original histogram gradient boosting regressors and tuned XGBoost on nine gas turbine measurements. Both editions share comparison_ui.py. Prediction supports individual operating points and batch CSV files. Results compares all three on the same previously inspected 2015 records.
+
+Use Python 3.13 on Linux with `python -m pip install -r requirements.txt`, then `streamlit run academic.py` or `streamlit run app.py`. Windows users can replace xgboost-cpu with xgboost at the same version. No training is needed. To refit the linear and XGBoost artifacts run `python fit_compare.py`. Original fitted histogram models come from improve.py.
+
+Each XGBoost candidate is validated on 2012, 2013 and 2014 using only earlier years. The settings in models/compare.json are depth, learning rate, tree count, training window in years and engineered-feature flag. CO uses four years and NOx uses one. The 2015 comparison is retrospective and includes differences in training window. The app has no history-assisted inputs. Research only.
+
+## Previous releases and research archive
+
+The following notes describe earlier versions, including the superseded deployment and separate monitoring experiments.
+
 # TurbineIQ | Stage 3
 
 UET Lahore, Chemical Engineering. Hanzala Chaudary (2023-CH-231), Khizar Hayat (2023-CH-207).
