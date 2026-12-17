@@ -88,9 +88,23 @@ def home(dev):
     chart(fig)
     st.caption('Every 12th observation, colored by ambient temperature.')
     with st.expander('Correlation matrix'):
-        corr = data[F+TARGETS].corr().round(2)
-        chart(go.Figure(go.Heatmap(z=corr.values,x=corr.columns.tolist(),y=corr.columns.tolist(),
-              zmin=-1,zmax=1,colorscale='RdBu',texttemplate='%{z:.2f}',showscale=False)),460)
+        corr = data[F+TARGETS].corr(method='pearson')
+        labels = F + ['CO', 'NOx']
+        matrix = go.Figure(go.Heatmap(
+            z=corr.values, x=labels, y=labels, zmin=-1, zmax=1,
+            colorscale='RdBu', texttemplate='%{z:.2f}', showscale=False,
+            hovertemplate='%{y} × %{x}<br>Pearson r = %{z:.4f}<extra></extra>'))
+        ticks = dict(type='category', categoryorder='array', categoryarray=labels,
+                     tickmode='array', tickvals=labels, ticktext=labels,
+                     automargin=True, fixedrange=True, ticks='', showgrid=False,
+                     tickfont=dict(color='#dfebf8', size=12))
+        matrix.update_xaxes(**ticks, side='top', tickangle=0)
+        matrix.update_yaxes(**ticks, autorange='reversed')
+        matrix.update_layout(height=550, margin=dict(l=58,r=14,t=42,b=8),
+                             paper_bgcolor='#0B1321', plot_bgcolor='#0B1321')
+        st.plotly_chart(matrix,use_container_width=True,theme=None,
+                        config={'displayModeBar':False})
+        st.caption('Pearson correlation · Red −1 · White 0 · Blue +1')
         st.caption(' · '.join(f'{f} = {l}' for f,l in zip(F,LABEL)))
 
 def display(t):
@@ -235,4 +249,4 @@ def run(academic):
     {'Home':home,'Prediction':prediction,'Results':results}[page](dev)
     st.divider()
     st.caption('UET Lahore · Chemical Engineering · Hanzala Chaudary (2023-CH-231) & Khizar Hayat (2023-CH-207)')
-    st.caption('Research prototype only · Unsuitable for plant control or compliance decisions · v10.0')
+    st.caption('Research prototype only · Unsuitable for plant control or compliance decisions · v10.1')
