@@ -8,8 +8,9 @@ from threadpoolctl import threadpool_limits
 from xgboost import XGBRegressor
 from improve import ROOT, F, load, features, score
 from fit_compare import inputs
+from monitoring import history_features, predict_window
 
-NAMES = ['Linear Regression','Histogram Gradient Boosting','XGBoost']
+NAMES = ['Linear Regression','XGBoost','History-Assisted Histogram Gradient Boosting Regressor']
 COLORS = ['#92b6ff','#ffbf75','#45dec4']
 TARGETS = ['CO','NOX']
 LABEL = ['Ambient temperature (°C)','Ambient pressure (mbar)','Relative humidity (%)',
@@ -25,25 +26,29 @@ def assets():
     for t in TARGETS:
         xgb = XGBRegressor(n_jobs=1)
         xgb.load_model(folder/f'{t}_compare.ubj')
-        models[t] = (meta[t],joblib.load(folder/f'{t}.joblib'),xgb)
+        models[t] = (meta[t],joblib.load(folder/f'{t}_monitor.joblib'),xgb)
     data = load()
     return data[data.year < 2015], data[data.year == 2015], models
 
-def predict(frame):
+def predict(frame, history_x=None):
     models = assets()[2]
     out = {}
     with threadpool_limits(limits=1):
         for t,(m,hist,xgb) in models.items():
-            out[t] = np.column_stack([
+            columns = [
                 frame[F].to_numpy() @ np.asarray(m['coef']) + m['intercept'],
-                hist.predict(features(frame,t=='CO')),
-                xgb.predict(inputs(frame,m['best'][4]))])
+                xgb.predict(inputs(frame,m['best'][4]))]
+            if history_x is not None:
+                columns.append(hist.predict(history_x))
+            out[t] = np.column_stack(columns)
     return out
 
 @st.cache_data
 def retrospective():
     d = assets()[1]
-    pred = predict(d)
+    x = history_features(d).iloc[24:]
+    d = d.iloc[24:]
+    pred = predict(d,x)
     return pred, {t:pd.DataFrame([score(d[t].values,p) for p in pred[t].T],
                      index=NAMES).rename(columns={'R2':'R²'}).drop(columns='bias') for t in TARGETS}
 
@@ -62,9 +67,9 @@ def table(df):
 def home(dev):
     st.subheader('Estimate gas turbine emissions')
     st.write('Use nine operating measurements to estimate carbon monoxide (CO) and nitrogen oxides (NOx).')
-    for col,n,tag,description,color in zip(st.columns(3),NAMES,['01   /   BASELINE','02   /   ORIGINAL','03   /   TUNED'],
-        ['Fits a straight-line relationship for each input.','Combines decision trees to capture nonlinear effects.',
-         'Tunes tree depth and training history for each pollutant.'],COLORS):
+    for col,n,tag,description,color in zip(st.columns(3),NAMES,['01   /   BASELINE','02   /   TESTED','03   /   SELECTED'],
+        ['Fits a straight-line relationship for each input.','Uses tuned decision trees and the nine current readings.',
+         'Adds 24 prior records of sensors and measured emissions.'],COLORS):
         with col.container(border=True):
             st.markdown(f'<small style="color:{color}">{tag}</small>',unsafe_allow_html=True)
             st.markdown(f'**{n}**')
@@ -93,15 +98,39 @@ def display(t):
 
 def prediction(dev):
     low,high = dev[F].min(),dev[F].max()
+    demo = assets()[1].reset_index(drop=True)
+    eligible = demo.iloc[24:].loc[lambda d: ((d[F]>=low)&(d[F]<=high)).all(axis=1)]
     def preset(q):
-        row = dev.loc[(dev.TEY-dev.TEY.quantile(q)).abs().idxmin()]
+        idx = int((eligible.TEY-eligible.TEY.quantile(q)).abs().idxmin())
+        st.session_state['demo_row'] = idx
         for f in F:
-            st.session_state['op_'+f] = float(row[f])
+            st.session_state['op_'+f] = float(demo.loc[idx,f])
     if 'op_AT' not in st.session_state:
         preset(.5)
     st.markdown('#### Operating conditions')
+    source = st.radio('History',['2015 demo','Upload history','Sensors only'],horizontal=True)
     for col,n,q in zip(st.columns(3),['Low load','Typical load','High load'],[.1,.5,.9]):
         col.button(n,on_click=preset,args=(q,),use_container_width=True)
+    idx = st.session_state['demo_row']
+    example = demo.iloc[idx-24:idx][F+TARGETS]
+    past = None
+    if source == '2015 demo':
+        past = example
+        st.caption(f'2015 records {idx-23}–{idx} supply the history. Sliders change only the current point.')
+    elif source == 'Upload history':
+        st.caption('24 previous records, oldest first. Include measured CO and NOX in mg/m³.')
+        st.download_button('Example history CSV',example.to_csv(index=False),'history.csv','text/csv')
+        file = st.file_uploader('Previous measurements',type='csv',key='past_csv')
+        if file:
+            try:
+                past = pd.read_csv(file,usecols=F+TARGETS)
+                if len(past)!=24:
+                    raise ValueError
+            except (ValueError,UnicodeError):
+                past = None
+                st.error('Use exactly 24 rows with all 11 example columns.')
+    if past is None:
+        st.caption('The selected model needs 24 prior records. Two sensor models are available.')
     values = {}
     cols = st.columns(3)
     for i,(f,l) in enumerate(zip(F,LABEL)):
@@ -109,17 +138,31 @@ def prediction(dev):
                                         format='%.4f',key='op_'+f)
     frame = pd.DataFrame([values])
     out = predict(frame)
-    df = pd.DataFrame({f'{display(t)} ({UNIT})':out[t][0] for t in TARGETS},index=NAMES)
+    df = pd.DataFrame({f'{display(t)} ({UNIT})':out[t][0] for t in TARGETS},index=NAMES[:2])
     st.markdown('#### Predictions')
-    table(df)
+    if past is not None:
+        try:
+            window = pd.concat([past,frame],ignore_index=True)
+            report = json.loads((ROOT/'monitoring_report.json').read_text())
+            with threadpool_limits(limits=1):
+                values_hist, outside = predict_window(window,{t:m[1] for t,m in assets()[2].items()},report)
+            df.loc[NAMES[2]] = [values_hist[t] for t in TARGETS]
+            st.markdown('**Selected · History-assisted**')
+            for col,t in zip(st.columns(2),TARGETS):
+                col.metric(display(t),f'{values_hist[t]:.3f} {UNIT}')
+            if outside:
+                st.warning('History or current conditions exceed the training range.')
+        except (ValueError,OverflowError) as exc:
+            st.error(f'History unavailable. {exc}')
+    table(df.rename(index={NAMES[2]:'History-assisted HGB'}))
     if (df.values<0).any():
         st.warning('Negative estimates are physically invalid. Recheck the operating conditions.')
     if ((frame[F]<dev[dev.year==2014][F].min()) | (frame[F]>dev[dev.year==2014][F].max())).any(axis=None):
         st.warning('At least one input is outside the NOx XGBoost training range.')
     st.caption('Presets use observed operating points. Custom combinations may be physically unrealistic.')
-    st.download_button('Download comparison',df.assign(**values).to_csv(index_label='Model'),
+    st.download_button('Download comparison',df.assign(History=source if len(df)==3 else 'Unavailable',**values).to_csv(index_label='Model'),
                        'TurbineIQ.csv','text/csv')
-    with st.expander('Batch prediction'):
+    with st.expander('Batch prediction · two sensor models'):
         st.download_button('CSV template',frame.to_csv(index=False),'inputs.csv','text/csv')
         file = st.file_uploader('Upload operating measurements',type='csv')
         if file:
@@ -129,7 +172,7 @@ def prediction(dev):
                     raise ValueError
                 results = predict(batch)
                 for t in TARGETS:
-                    for i,name in enumerate(NAMES):
+                    for i,name in enumerate(NAMES[:2]):
                         batch[f'{name} {display(t)} ({UNIT})'] = results[t][:,i]
                 batch['Outside training bounds'] = ((batch[F]<low)|(batch[F]>high)).any(axis=1)
                 st.dataframe(batch.head(20),hide_index=True)
@@ -139,15 +182,16 @@ def prediction(dev):
 
 def results(dev):
     pred,metrics = retrospective()
-    d = assets()[1]
+    d = assets()[1].iloc[24:]
     t = st.radio('Pollutant',TARGETS,format_func=display,horizontal=True)
     m = metrics[t]
     st.subheader(f'{m["R²"].idxmax()} leads for {display(t)}')
-    st.caption('2015 retrospective comparison · 7,384 shared observations · Previously inspected data')
-    table(m)
+    st.caption('2015 retrospective comparison · 7,360 shared observations · Previously inspected data')
+    st.caption('Only the selected model uses the previous 24 measured records. The first 24 rows supply initial history.')
+    table(m.rename(index={NAMES[2]:'History-assisted HGB'}))
     st.caption('Higher R² is better. Lower RMSE and MAE are better. Both errors are in mg/m³.')
     metric = st.radio('Compare scores',list(m.columns),horizontal=True,label_visibility='collapsed')
-    fig = go.Figure(go.Bar(x=['Linear','Hist. boosting','XGBoost'],y=m[metric],marker_color=COLORS,
+    fig = go.Figure(go.Bar(x=['Linear','XGBoost','History-assisted HGB'],y=m[metric],marker_color=COLORS,
                            text=m[metric],texttemplate='%{text:.4f}',textposition='auto'))
     fig.update_yaxes(title=metric if metric=='R²' else f'{metric} ({UNIT})',rangemode='tozero')
     chart(fig,235)
@@ -174,7 +218,7 @@ def results(dev):
         chart(go.Figure(go.Bar(y=imp.index,x=imp.values,orientation='h',marker_color=COLORS[2])))
         st.caption('Relative split gain measures model reliance. It does not establish causality.')
     with st.expander('Training details'):
-        st.write('Linear Regression and Histogram Gradient Boosting use 2011–2014. The original CO model adds three engineered features.')
+        st.write('Linear Regression and history-assisted boosting use 2011–2014. Monitoring uses earlier measured emissions, never current CO or NOx. Scores reflect different inputs.')
         st.write('XGBoost uses 2011–2014 for CO and 2014 for NOx. We selected settings by mean annual validation RMSE across 2012–2014.')
         st.caption('These scores describe the fitted models with their individual training windows. Future performance may differ.')
 
@@ -191,4 +235,4 @@ def run(academic):
     {'Home':home,'Prediction':prediction,'Results':results}[page](dev)
     st.divider()
     st.caption('UET Lahore · Chemical Engineering · Hanzala Chaudary (2023-CH-231) & Khizar Hayat (2023-CH-207)')
-    st.caption('Research prototype only · Unsuitable for plant control or compliance decisions · v9.0')
+    st.caption('Research prototype only · Unsuitable for plant control or compliance decisions · v10.0')

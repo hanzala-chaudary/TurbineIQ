@@ -1,3 +1,3 @@
-from comparison_ui import run
+from monitoring_dashboard import run
 
 run(False)
