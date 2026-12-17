@@ -1,45 +1,28 @@
-# TurbineIQ v10.0
+# TurbineIQ v11.0
 
-[Academic](https://turbineiq-academic.streamlit.app/) · [Engineering](https://turbineiq.streamlit.app/)
+[Academic](https://turbineiq-academic.streamlit.app/) · [Engineering](https://turbineiq.streamlit.app/) · [UCI data](https://archive.ics.uci.edu/dataset/551/gas+turbine+co+and+nox+emission+data+set) · [Earlier releases and research](https://github.com/hanzala-chaudary/TurbineIQ/blob/b86416e83529505d64fb7be65bb21ac86223a21a/README.md)
 
-Compare Linear Regression (base), XGBoost (tested) and History-Assisted Histogram Gradient Boosting Regressor (selected). The 2015 demo pairs each preset with 24 preceding records. For custom monitoring, upload exactly 24 rows in chronological order with all nine sensors and measured CO and NOX. Enter the current sensors with sliders. Sensors-only and batch modes provide the two sensor models. Results use the same 7,360 eligible records after warm-up.
+Estimate CO and NOx in mg/m³ from nine gas turbine measurements. This university prototype is unsuitable for plant control or compliance decisions.
 
-Use Python 3.13 on Linux with `python -m pip install -r requirements.txt`, then `streamlit run academic.py` or `streamlit run app.py`. Windows users can replace xgboost-cpu with xgboost at the same version. No training is needed. To refit the linear and XGBoost artifacts run `python fit_compare.py`. Refit the monitoring models with `python train_monitoring.py`.
+## Prediction
 
-Each XGBoost candidate is validated on 2012, 2013 and 2014 using only earlier years. The settings in models/compare.json are depth, learning rate, tree count, training window in years and engineered-feature flag. CO uses four years and NOx uses one. The 2015 comparison is retrospective and includes differences in training window. Only the selected model uses previous emissions. Its retrospective R² is 0.7071 for CO and 0.8884 for NOx. Research only.
+- **2015 demo** pairs the preset with its preceding 24 records. Sliders change the current point only.
+- **Upload history** uses 24 earlier measurements. Use the example CSV, with sequence 1 through 24 from oldest to newest, nine sensors, CO and NOX. Sequence checks cannot verify actual chronology. Enter current sensors using the sliders.
+- **Sensors only** and **batch** use Linear Regression and XGBoost. Batch accepts up to 50,000 rows. Invalid physical inputs stop prediction. Exports retain negative estimates for diagnosis and flag them separately from extrapolation. Individual feature ranges do not ensure joint feasibility.
 
-## Previous releases and research archive
+## Retrospective monitoring
 
-The following notes describe earlier versions, including the superseded deployment and separate monitoring experiments.
+All models use the same 7,360 records in 2015 after the initial 24. Only history-assisted histogram gradient boosting (HGB) uses earlier measured emissions. The previous reading is a persistence benchmark. History requires continuously available measurements. Unknown gaps mean 24 observations may span more than a day.
 
-# TurbineIQ | Stage 3
+| Model | CO R² | NOx R² |
+|---|---:|---:|
+| Linear Regression | 0.3235 | 0.2449 |
+| XGBoost | 0.4808 | 0.3391 |
+| Previous reading | 0.3394 | 0.7595 |
+| History-assisted HGB | 0.7071 | 0.8884 |
 
-UET Lahore, Chemical Engineering. Hanzala Chaudary (2023-CH-231), Khizar Hayat (2023-CH-207).
+2015 was previously inspected. Annual validation uses earlier years. HGB uses internal random early stopping within training. Models use 2011–2014 except NOx XGBoost, fitted on 2014. The 478 archived humidity readings over 100% are retained in development data for reproducibility. All 2015 humidity values are within 0–100%. New uploads must respect this interval.
 
-## Windows setup
-Extract the archive, open its folder in File Explorer, type `cmd` in the address bar and press Enter. Run:
+## Run locally
 
-```bat
-py -3.13 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m streamlit run app.py
-```
-Open the local URL printed in the terminal. No retraining is required.
-
-## Public deployment
-Create a GitHub repository and upload the extracted files (not the ZIP, not .venv). At https://share.streamlit.io/ create an app from that repository, select app.py, and select Python 3.13 in advanced settings if available. Deploy and copy the public URL. Verify it in a private browser window. Hosted editions: https://turbineiq-academic.streamlit.app/ and https://turbineiq.streamlit.app/.
-
-## Files
-app.py: dashboard; engine.py: validation and inference; improve.py: rolling model experiments; models/: fitted Stage 3 models; stage2_results/: original evaluation; rolling_results.csv: retrospective results; dataset.zip: original UCI dataset. Run improve.py only if retraining is needed. Do not run train.py in this folder: the original Stage 2 pipeline is distributed separately.
-
-## Scientific limitations
-The 2015 evaluation is retrospective, not an untouched holdout. Original NOx R² was 0.0352 and CO R² was 0.4367. Upgraded NOx R² is 0.3119 (RMSE 9.2341 mg/m³) and CO R² is 0.4494 (RMSE 1.6583 mg/m³). Range checks do not guarantee joint physical feasibility. Historical scenario ranking is not a plant operating recommendation. Feature importance shown is from Stage 2. Source: https://doi.org/10.24432/C5WC95.
-
-## Verification
-Backend inference and syntax checked in Python 3.13.5. Streamlit could not be installed in the build environment because network access failed; UI execution and public deployment must be verified locally.
-
-## Accuracy upgrade
-59 model configurations per pollutant, evaluated on 2012–2014 annual rolling folds. CO uses a 50:50 boosting ensemble, NOx physics-informed boosting fitted on 2014 only. 2015 was already inspected and is not a fresh holdout. Reproduce using `python accuracy_upgrade.py`, `python ensemble_upgrade.py`, `python select_upgrade.py`, then `python compute_upgrade_diagnostics.py`. Original models are preserved in models/. New joblib bundles, aggregate validation results and diagnostics are included. Row-level upgraded diagnostic predictions are generated locally by the research pipeline, not committed. Historical 90th-percentile absolute errors are descriptions, not prospective prediction intervals. No new dataset is used.
-
-## Experimental history-assisted monitoring (not yet deployed)
-The new research mode uses 24 earlier sequential records including previously measured CO and NOx, plus the current nine sensor inputs. It excludes current target values. UCI documents chronological row order, but exact timestamps are unavailable. Validation winners trained on 2011–2014 yield retrospective 2015 R² of 0.7071 (CO) and 0.8884 (NOx), RMSE of 1.2090 and 3.6773 mg/m³, respectively, over 7,360 records after warm-up. These are not comparable to a sensor-only model without qualification and are not an independent holdout. Research scripts and aggregate evaluation are provided; the live sensor-only app is unchanged while fitted monitoring artifacts await approval for publishing.
+Use Python 3.13 on Linux. Install with `python -m pip install -r requirements.txt`, then launch `streamlit run academic.py` or `streamlit run app.py`. Windows users can substitute xgboost for xgboost-cpu at the pinned version. Models are included. To reproduce them run `python fit_compare.py` and `python train_monitoring.py`. The latter uses the archived rolling trial results and checks the reported R² values.

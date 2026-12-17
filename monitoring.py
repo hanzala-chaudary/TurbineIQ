@@ -38,12 +38,12 @@ def validate_window(frame):
     if not x.AH.between(0,100).all() or (x[['AP','CDP','GTEP']]<=0).any().any() or (x[['AT','TIT','TAT']]<=-273.15).any().any(): raise ValueError('Invalid physical sensor input.')
     if (x.loc[:23,TARGETS]<0).any().any(): raise ValueError('Earlier emission concentrations cannot be negative.')
     return x.assign(year=0)
-def predict_window(frame,models,report):
+def predict_window(frame,models,report,per_target=False):
     x=validate_window(frame)
     features=history_features(x).iloc[[-1]]
     if not np.isfinite(features).all().all(): raise ValueError('Derived features are undefined for these measurements.')
-    outside=False
+    outside={}
     for t,model in models.items():
         lo=pd.Series(report[t]['feature_min']); hi=pd.Series(report[t]['feature_max'])
-        outside |= bool(((features[lo.index]<lo)|(features[hi.index]>hi)).any(axis=1).iloc[0])
-    return {t:float(m.predict(features)[0]) for t,m in models.items()},outside
+        outside[t] = bool(((features[lo.index]<lo)|(features[hi.index]>hi)).any(axis=1).iloc[0])
+    return {t:float(m.predict(features)[0]) for t,m in models.items()},(outside if per_target else any(outside.values()))
